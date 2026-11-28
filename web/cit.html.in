@@ -693,13 +693,13 @@ async function extractEntry(img, e) {
   log(created.length ? "extracted: " + created.join(", ") + "\n" : "nothing extracted\n", created.length ? "" : "err");
   refreshFiles();
 }
-function hexdump(data, size) {
+function hexdump(data, size, base) {
   const lines = [];
   for (let o = 0; o < size; o += 16) {
     const row = data.subarray(o, Math.min(o + 16, size));
     const hex = [...row].map(b => b.toString(16).padStart(2, "0")).join(" ").padEnd(48);
     const asc = [...row].map(b => b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : ".").join("");
-    lines.push(o.toString(16).padStart(6, "0") + "  " + hex + " " + asc);
+    lines.push((base === undefined ? o.toString(16).padStart(6, "0") : "$" + (base + o).toString(16).padStart(4, "0")) + "  " + hex + " " + asc);
     if (lines.length >= 4096) { lines.push("…"); break; }
   }
   return lines.join("\n");
@@ -720,7 +720,14 @@ async function viewEntry(img, e) {
       if (!l.code && l.out.trim()) {
         text = l.out;
         const m = /(\d+) bytes behind/.exec(l.err);
-        if (m) note = ", + " + m[1] + " bytes machine code not listed";
+        if (m) {
+          /* the machine code behind the program, at its memory addresses */
+          const n = +m[1], used = f.data.length - n, la = f.data[0] | (f.data[1] << 8);
+          const start = la + used - 2;
+          note = ", BASIC + " + n + " bytes machine code from $" + start.toString(16).padStart(4, "0") + " (" + start + ")";
+          text += "\n; machine code from $" + start.toString(16).padStart(4, "0") + " (" + start + "), " + n + " bytes\n" +
+                  hexdump(f.data.subarray(used), n, start) + "\n";
+        }
       }
     } finally { FS.delete(tmp); DIRS.delete("_view_"); }
   }
