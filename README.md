@@ -396,9 +396,13 @@ disk; nothing is installed and no file leaves the computer. Images and
 files are dropped onto the page, live in memory and are downloaded again.
 Buttons for the usual things (directory, `-XA`, `-X`, check, checksums,
 validate), and a command line for every other option of cit. Every entry
-has Extract, View and Delete and a tick box; an entry dragged onto another
-image in the file list is copied there (with all ticked ones, if it is
-ticked), ticked entries can be extracted or deleted together. Validate only checks; if only the BAM is wrong it offers
+has Extract, View and a tick box; an entry dragged onto another image in
+the file list is copied there (with all ticked ones, if it is ticked).
+Dragged onto the trash it is deleted (`--delete-entry`); the trash keeps
+it with its contents, "Restore" writes it back into its image, or it is
+dragged onto any image. A restored file gets new blocks and the first free
+directory slot. Questions are asked in the page itself (no browser pop-ups,
+which some previews block). Validate only checks; if only the BAM is wrong it offers
 `--repair`. "Help" opens a
 page with examples for the command line (a click puts one into it) and
 the full option list.

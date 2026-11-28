@@ -31,7 +31,20 @@
   #bulk { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:4px 0 8px; padding:6px 8px; background:var(--bg); border-radius:6px; }
   td.sel, th.sel { width:1%; padding-right:2px; }
   tr.checked td { background:color-mix(in srgb, var(--accent) 12%, transparent); }
-  #ask[hidden], #bulk[hidden] { display:none; }
+  #trash { margin-top:6px; padding:6px 8px; border-radius:6px; cursor:pointer; display:flex; gap:6px; border:1px dashed transparent; }
+  #trash:hover { background:var(--bg); }
+  #trash.sel { background:var(--accent); color:#fff; }
+  #trash.target { border-color:var(--accent); }
+  #trash .s { margin-left:auto; font-size:12px; opacity:.7; }
+  #newform { display:flex; flex-direction:column; gap:6px; margin-top:8px; padding:8px; border:1px solid var(--line); border-radius:6px; }
+  #newform input { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--text); }
+  #helpover { position:fixed; inset:20px; z-index:10; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:auto; padding:12px 24px; }
+  #helpover code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+  #helpover code.ex { cursor:pointer; white-space:nowrap; }
+  #helpover code.ex:hover { border-color:var(--accent); color:var(--accent); }
+  #helpover table { border-collapse:collapse; width:100%; }
+  #helpover td { padding:3px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  #helpover pre { background:var(--bg); padding:10px; border-radius:6px; overflow:auto; }
   ul.files li .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   ul.files li .s { font-size:12px; opacity:.7; }
   button { font:inherit; padding:5px 10px; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:6px; cursor:pointer; }
@@ -59,6 +72,7 @@
   #view .head { display:flex; gap:8px; align-items:center; }
   #view .head b { flex:1; }
   .scroll { overflow:auto; }
+  #ask[hidden], #bulk[hidden], #newform[hidden], #helpover[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -73,12 +87,19 @@
     <div id="drop">Drop images or files here<br><small>or click to choose</small></div>
     <input id="pick" type="file" multiple hidden>
     <ul class="files" id="files"></ul>
+    <div id="trash" title="Drag entries here to delete them; click to see and restore them"><span>🗑 Trash</span><span class="s" id="trashn"></span></div>
     <div class="row">
       <button id="new">New image…</button>
       <button id="dl">Download</button>
       <button id="dlall">Download all</button>
       <button id="del">Remove</button>
     </div>
+    <form id="newform" hidden>
+      <label>Image file name <input id="nfname" value="new.d64"></label>
+      <span class="muted">.d64 .d71 .d81 .d80 .d82 .d90</span>
+      <label>Disk name <input id="nfdisk" value="cit"></label>
+      <div class="row"><button type="submit">Create</button><button type="button" id="nfcancel">Cancel</button></div>
+    </form>
     <p class="muted">Files live in memory only, they are gone when the page is closed.</p>
     <div id="drop2" class="off">Drop files here to write them<br>into the selected image</div>
     <input id="pick2" type="file" multiple hidden>
@@ -93,13 +114,14 @@
       <button id="validate">Validate</button>
       <button id="add">Add files…</button>
     </div>
-    <div class="scroll"><div id="bulk" hidden><b id="bulkn"></b><button id="bxa">Extract (-XA)</button><button id="bx">Extract as they are (-X)</button><button id="bdel">Delete</button><span class="muted">or drag one of them onto another image</span></div>
+    <div class="scroll"><div id="bulk" hidden><b id="bulkn"></b><button id="bxa">Extract (-XA)</button><button id="bx">Extract as they are (-X)</button><button id="bdel">To trash</button><span class="muted">or drag one of them onto another image or the trash</span></div>
 <table id="dir"></table></div>
     <div id="view" hidden><div class="head"><b id="vtitle"></b><button id="vdl">Download</button><button id="vclose">Close</button></div><pre id="vtext"></pre></div>
     <p class="muted" id="hint">Choose an image on the left, or run any cit command below.</p>
     <h2 style="margin-top:14px">Output</h2>
     <pre id="out"></pre>
     <div id="ask" hidden><span id="asktext"></span><button id="askyes"></button><button id="askno">No</button></div>
+    <div id="helpover" hidden></div>
     <div id="cmdline"><span class="muted" style="align-self:center">cit</span><input id="cmd" placeholder="-n mydisk -w file.prg new.d64      (Enter runs it)"><button id="run">Run</button></div>
   </section>
 </main>
@@ -347,7 +369,7 @@ async function run(args) {
   if (r.err) log(r.err, "err");
   if (r.code) log("exit code " + r.code + "\n", "err");
   refreshFiles();
-  if (selected && FS.has(selected)) showImage(selected);
+  if (selected && FS.has(selected) && IMAGE.test(selected)) showImage(selected);
   return r;
 }
 function fmtSize(n) { return n < 10240 ? n + " B" : n < 10485760 ? Math.round(n / 1024) + " KB" : Math.round(n / 1048576) + " MB"; }
@@ -358,7 +380,7 @@ function refreshFiles() {
     li.innerHTML = '<span class="n"></span><span class="s"></span>';
     li.querySelector(".n").textContent = name; li.querySelector(".s").textContent = fmtSize(FS.get(name).size);
     if (IMAGE.test(name)) {
-      const isEntry = ev => dragged && dragged.img !== name && [...ev.dataTransfer.types].includes("application/x-cit-entry");
+      const isEntry = ev => dragged && (dragged.trash || dragged.img !== name) && [...ev.dataTransfer.types].includes("application/x-cit-entry");
       li.addEventListener("dragover", ev => { if (isEntry(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; li.classList.add("target"); } });
       li.addEventListener("dragleave", () => li.classList.remove("target"));
       li.addEventListener("drop", ev => {
@@ -366,10 +388,10 @@ function refreshFiles() {
         if (!isEntry(ev)) return;
         ev.preventDefault(); ev.stopPropagation();
         const d = dragged; dragged = null;
-        copyEntries(d.img, d.entries, name);
+        if (d.trash) restoreItems(d.trash, name); else copyEntries(d.img, d.entries, name);
       });
     }
-    li.onclick = () => { if (selected !== name) hideAsk(); selected = name; refreshFiles(); if (IMAGE.test(name)) showImage(name); else { $("title").textContent = name; $("dir").innerHTML = ""; $("actions").hidden = true; $("bulk").hidden = true; shownImage = null; } };
+    li.onclick = () => { if (selected !== name) hideAsk(); selected = name; refreshFiles(); refreshTrash(); if (IMAGE.test(name)) showImage(name); else { $("title").textContent = name; $("dir").innerHTML = ""; $("actions").hidden = true; $("bulk").hidden = true; shownImage = null; } };
     ul.appendChild(li);
   });
 }
@@ -380,7 +402,7 @@ async function showImage(name) {
   const t = $("dir"); t.innerHTML = "";
   let j; try { j = JSON.parse(r.out); } catch (e) { t.innerHTML = "<tr><td>Not readable as an image</td></tr>"; return; }
   const head = document.createElement("tr");
-  head.innerHTML = '<th class="sel"><input type="checkbox" id="all" title="All entries"></th><th>#</th><th>Name</th><th>Type</th><th>Blocks</th><th>Bytes</th><th>CRC32</th><th></th><th></th>';
+  head.innerHTML = '<th class="sel"><input type="checkbox" id="all" title="All entries"></th><th>#</th><th>Name</th><th>Type</th><th>Blocks</th><th>Bytes</th><th>CRC32</th><th></th>';
   t.appendChild(head);
   /* the same image again (after an action): keep the ticks of entries that are still the same */
   const keep = name === shownImage ? new Set(j.entries.filter(x => checked.has(x.number) && shownEntries.some(y => y.number === x.number && y.name_hex === x.name_hex)).map(x => x.number)) : new Set();
@@ -409,15 +431,13 @@ async function showImage(name) {
     } else {
       tr.appendChild(document.createElement("td"));
     }
-    const tdd = document.createElement("td"); tdd.className = "btn";
-    const del = document.createElement("button"); del.textContent = "Delete"; del.onclick = () => deleteEntries(name, [e]);
-    tdd.appendChild(del); tr.appendChild(tdd);
-    if (e.kind === "file" && !e.broken) {
-      /* drag the entry (or all checked ones, if it is checked) onto another image in the file list */
+    {
+      /* drag the entry (or all checked ones, if it is checked) onto another
+         image in the file list to copy it, or onto the trash */
       tr.draggable = true;
-      tr.title = "Drag onto another image on the left to copy it there";
+      tr.title = "Drag onto another image on the left to copy it there, or onto the trash";
       tr.addEventListener("dragstart", ev => {
-        const list = checked.has(e.number) ? shownEntries.filter(x => checked.has(x.number) && x.kind === "file" && !x.broken) : [e];
+        const list = checked.has(e.number) ? shownEntries.filter(x => checked.has(x.number)) : [e];
         dragged = { img: name, entries: list };
         ev.dataTransfer.setData("application/x-cit-entry", e.name_hex);
         ev.dataTransfer.effectAllowed = "copy";
@@ -473,13 +493,90 @@ function checkedEntries() { return shownEntries.filter(x => checked.has(x.number
 async function copyEntries(src, list, target) {
   for (const e of list) await copyEntry(src, e, target);
 }
-/* deletes entries by their numbers, after asking */
-async function deleteEntries(img, list) {
-  if (!list.length) return;
-  const what = list.length === 1 ? '"' + displayName(list[0]) + '"' : list.length + " entries";
-  if (!confirm("Delete " + what + " from " + img + "? (The blocks are freed; -R can often bring it back.)")) return;
+/* the trash: deleted entries with their contents, to be put back */
+const TRASH = [];        /* { src, e (the entry as in --json), data (null: no blocks), file (name from -X) } */
+async function trashEntries(img, list) {
+  const keep = [], numbers = [];
+  for (const e of list) {
+    if (e.kind === "no blocks") { keep.push({ src: img, e, data: null, file: null }); numbers.push(e.number); continue; }
+    const { r, files } = await extractAside(img, e, false);
+    if (e.broken || !files.length) {
+      log('"' + displayName(e) + '" is not readable, it stays (delete it with --delete-entry ' + e.number + " " + img + ")\n", "err");
+      continue;
+    }
+    keep.push({ src: img, e, data: files[0].data, file: files[0].name }); numbers.push(e.number);
+  }
+  if (!numbers.length) return;
   checked.clear();          /* the numbers after the deleted ones change */
-  await run([...list.flatMap(e => ["--delete-entry", String(e.number)]), img]);
+  const r = await run([...numbers.flatMap(n => ["--delete-entry", String(n)]), img]);
+  if (!r.code) TRASH.push(...keep);
+  refreshTrash();
+}
+function refreshTrash() {
+  $("trashn").textContent = TRASH.length ? TRASH.length : "";
+  $("trash").classList.toggle("sel", selected === TRASH_VIEW);
+  if (selected === TRASH_VIEW) showTrash();
+}
+const TRASH_VIEW = "\u0000trash";
+function showTrash() {
+  hideAsk(); $("title").textContent = "Trash"; $("actions").hidden = true; $("bulk").hidden = true; $("hint").hidden = true;
+  $("drop2").classList.add("off");
+  const t = $("dir"); t.innerHTML = "";
+  const cap = document.createElement("caption"); cap.style.textAlign = "left"; cap.style.paddingBottom = "6px";
+  cap.textContent = TRASH.length ? TRASH.length + " deleted entries. Restore puts one back where it came from; drag one onto any image to put it there." : "The trash is empty.";
+  t.appendChild(cap);
+  if (!TRASH.length) return;
+  const head = document.createElement("tr");
+  head.innerHTML = "<th>Name</th><th>Type</th><th>Bytes</th><th>From</th><th></th>";
+  t.appendChild(head);
+  TRASH.forEach(item => {
+    const tr = document.createElement("tr");
+    for (const [i, c] of ['"' + displayName(item.e) + '"', item.e.type, item.data ? item.data.length : "", item.src].entries()) {
+      const td = document.createElement("td"); td.textContent = c; if (i === 0) td.className = "petscii"; if (i === 2) td.className = "num"; tr.appendChild(td);
+    }
+    const td = document.createElement("td"); td.className = "btn";
+    const b = document.createElement("button"); b.textContent = "Restore";
+    b.onclick = () => restoreItems([item], item.src);
+    td.appendChild(b); tr.appendChild(td);
+    tr.draggable = true;
+    tr.addEventListener("dragstart", ev => { dragged = { trash: [item] }; ev.dataTransfer.setData("application/x-cit-entry", item.e.name_hex); ev.dataTransfer.effectAllowed = "copy"; });
+    tr.addEventListener("dragend", () => { dragged = null; });
+    t.appendChild(tr);
+  });
+  const tr = document.createElement("tr"); const td = document.createElement("td"); td.colSpan = 5; td.className = "btn";
+  const all = document.createElement("button"); all.textContent = "Restore all"; all.onclick = () => restoreAll();
+  const empty = document.createElement("button"); empty.textContent = "Empty trash"; empty.onclick = () => { TRASH.length = 0; refreshTrash(); };
+  td.append(all, " ", empty); tr.appendChild(td); t.appendChild(tr);
+}
+async function restoreAll() {
+  for (const src of [...new Set(TRASH.map(i => i.src))]) await restoreItems(TRASH.filter(i => i.src === src), src);
+}
+/* writes trash items into an image; asks before replacing a file of the same name */
+async function restoreItems(items, target) {
+  if (!FS.has(target)) { log(target + " is not here any more; drag the entry onto another image.\n", "err"); return; }
+  for (const item of items) {
+    const e = item.e;
+    let args;
+    if (item.data === null) {
+      args = ["-f", entryPattern(e), "-T", e.type.toUpperCase(), "-N", "-L", target];   /* no blocks: a separator line */
+    } else {
+      if (!await replaceAllowed(e, target)) continue;
+      const tmp = "_copy_/" + item.file;
+      DIRS.add("_copy_"); FS.set(tmp, { data: item.data, size: item.data.length });
+      args = ["-f", entryPattern(e), ...(e.type === "rel" ? [] : ["-T", e.type.toUpperCase()]), "-w", tmp, target];
+    }
+    let r;
+    try { r = await run(args); } finally { for (const k of [...FS.keys()]) if (k.startsWith("_copy_/")) FS.delete(k); DIRS.delete("_copy_"); }
+    if (!r.code) TRASH.splice(TRASH.indexOf(item), 1);
+  }
+  refreshFiles(); refreshTrash();
+}
+/* a file of the same name in the target: replace it? (asked in the page) */
+async function replaceAllowed(e, target) {
+  let tj;
+  try { tj = JSON.parse((await cit(["--json", target])).out); } catch (x) { return true; }
+  if (!tj.entries.some(x => x.name_hex === e.name_hex)) return true;
+  return await choose('"' + displayName(e) + '" is already in ' + target + ". Replace it?", "Replace", "Skip");
 }
 async function extractEntries(img, list, converted) {
   const files = list.filter(e => e.kind === "file" && !e.broken);
@@ -494,8 +591,12 @@ async function copyEntry(src, e, target) {
   if (!FS.has(src) || !FS.has(target)) return;
   let tj;
   try { tj = JSON.parse((await cit(["--json", target])).out); } catch (x) { log(target + " is not readable as an image\n", "err"); return; }
-  if (tj.entries.some(x => x.name_hex === e.name_hex) &&
-      !confirm('"' + displayName(e) + '" is already in ' + target + ". Replace it?")) return;
+  if (!tj) return;
+  if (!await replaceAllowed(e, target)) return;
+  if (e.kind === "no blocks") {
+    await run(["-f", entryPattern(e), "-T", e.type.toUpperCase(), "-N", "-L", target]);
+    return;
+  }
   const { r, files } = await extractAside(src, e, false);
   if (!files.length) { log("cit -X \"" + displayName(e) + "\" " + src + "\n", "cmd"); log(r.err || "nothing extracted\n", "err"); return; }
   const tmp = "_copy_/" + files[0].name;
@@ -524,12 +625,22 @@ async function validateImage(img) {
     log("More than the BAM is wrong (see Check); cit does not repair that by itself.\n", "err");
   }
 }
-function ask(text, yes, action) {
-  $("asktext").textContent = text; $("askyes").textContent = yes;
-  $("askyes").onclick = () => { hideAsk(); action(); };
+/* questions are asked in the page: confirm() and prompt() are blocked in
+   some places (a sandboxed preview answers them with "no" silently) */
+let askPending = null;
+function choose(text, yes, no) {
+  if (askPending) askPending(false);
+  $("asktext").textContent = text; $("askyes").textContent = yes; $("askno").textContent = no || "No";
   $("ask").hidden = false;
+  if ($("ask").scrollIntoView) $("ask").scrollIntoView({ block: "nearest" });
+  return new Promise(res => {
+    askPending = v => { askPending = null; $("ask").hidden = true; res(v); };
+    $("askyes").onclick = () => askPending && askPending(true);
+    $("askno").onclick = () => askPending && askPending(false);
+  });
 }
-function hideAsk() { $("ask").hidden = true; }
+function ask(text, yes, action) { choose(text, yes).then(v => { if (v) action(); }); }
+function hideAsk() { if (askPending) askPending(false); $("ask").hidden = true; }
 
 /* runs -XA (or -X) for one entry; returns the names of the new files */
 async function extractOne(img, e, converted) {
@@ -614,7 +725,16 @@ document.querySelectorAll("code.ex").forEach(c => c.onclick = () => {
 <\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   helpWin = window.open(url, "cithelp");
-  if (!helpWin) log("The browser blocked the help window; allow pop-ups for this page.\n", "err");
+  if (!helpWin) {
+    /* pop-ups blocked (e.g. in a preview): the help in the page itself */
+    const o = $("helpover"); o.innerHTML = "";
+    const close = document.createElement("button"); close.textContent = "Close help"; close.style.float = "right";
+    close.onclick = () => { o.hidden = true; };
+    o.appendChild(close);
+    o.appendChild(t);
+    o.querySelectorAll("code.ex").forEach(c => c.onclick = () => { $("cmd").value = c.textContent; o.hidden = true; $("cmd").focus(); });
+    o.hidden = false; o.scrollTop = 0;
+  }
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 window.addEventListener("message", e => {
@@ -645,10 +765,20 @@ $("dl").onclick = () => selected && download(selected);
 $("add").onclick = () => $("pick2").click();
 $("help").onclick = openHelp;
 $("validate").onclick = () => selected && validateImage(selected);
-$("askno").onclick = hideAsk;
+
 $("bxa").onclick = () => selected && extractEntries(selected, checkedEntries(), true);
 $("bx").onclick = () => selected && extractEntries(selected, checkedEntries(), false);
-$("bdel").onclick = () => selected && deleteEntries(selected, checkedEntries());
+$("bdel").onclick = () => selected && trashEntries(selected, checkedEntries());
+$("trash").onclick = () => { selected = TRASH_VIEW; refreshFiles(); refreshTrash(); };
+$("trash").addEventListener("dragover", ev => { if (dragged && dragged.img) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; $("trash").classList.add("target"); } });
+$("trash").addEventListener("dragleave", () => $("trash").classList.remove("target"));
+$("trash").addEventListener("drop", ev => {
+  $("trash").classList.remove("target");
+  if (!dragged || !dragged.img) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const d = dragged; dragged = null;
+  trashEntries(d.img, d.entries);
+});
 $("pick2").onchange = e => { addToImage(e.target.files); e.target.value = ""; };
 for (const ev of ["dragenter", "dragover"]) $("drop2").addEventListener(ev, e => { e.preventDefault(); $("drop2").classList.add("over"); });
 for (const ev of ["dragleave", "drop"]) $("drop2").addEventListener(ev, e => { e.preventDefault(); $("drop2").classList.remove("over"); });
@@ -662,9 +792,15 @@ $("vdl").onclick = () => {
 };
 $("dlall").onclick = () => [...FS.keys()].forEach((n, i) => setTimeout(() => download(n), i * 300));
 $("del").onclick = () => { if (selected) { FS.delete(selected); selected = null; refreshFiles(); $("dir").innerHTML = ""; $("actions").hidden = true; } };
-$("new").onclick = async () => {
-  const name = prompt("Name of the new image (.d64 .d71 .d81 .d80 .d82 .d90)", "new.d64"); if (!name) return;
-  const disk = prompt("Disk name", "cit") || "cit";
+$("new").onclick = () => { $("newform").hidden = false; $("nfname").focus(); $("nfname").select(); };
+$("nfcancel").onclick = () => { $("newform").hidden = true; };
+$("newform").onsubmit = async ev => {
+  ev.preventDefault();
+  const name = $("nfname").value.trim(), disk = $("nfdisk").value.trim() || "cit";
+  if (!name) return;
+  if (!IMAGE.test(name)) { log("The name needs one of the extensions .d64 .d71 .d81 .d80 .d82 .d90\n", "err"); return; }
+  if (FS.has(name)) { log(name + " exists already; choose another name or Remove it first.\n", "err"); return; }
+  $("newform").hidden = true;
   selected = name; await run(["-n", disk, name]);
 };
 $("actions").onclick = e => {
@@ -688,7 +824,9 @@ folders as <code>folder/name</code>.</li>
 Wildcards <code>*</code> and <code>?</code> are for cit, as on the PC.</li>
 <li>The image always comes last. Without an image or another task cit shows the full help.</li>
 <li>A file is copied into another image by dragging its row onto that image in the list on the left;
-if the row is ticked, all ticked files go. Ticked rows can also be extracted or deleted together.</li>
+if the row is ticked, all ticked files go. Ticked rows can also be extracted together.</li>
+<li>Deleting: drag rows onto the 🗑 Trash on the left (or "To trash" for the ticked ones). The trash keeps them;
+click it to restore them into their image, or drag them onto any image.</li>
 <li>Settings: drop a <code>cit.ini</code> onto the page and give <code>--config cit.ini</code>.</li>
 <li>Not in the browser: real SD cards and USB sticks (<code>--sd-list</code>, <code>--sd-read</code>,
 <code>--sd-write</code>), OSFMount (<code>--sd-mount</code>), <code>--sd-get --clean</code>.
