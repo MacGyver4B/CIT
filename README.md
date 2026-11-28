@@ -336,12 +336,33 @@ Layout:
 
 ### Planned ###
 
-* D67 (2040), DNP, CMD containers, error tables, G64/G71/NIB in raw.c
-* Transwarp: `-V`/`--check` message, decoding unencrypted files back to PRG
-* `.zip`/`.7z` archives through 7-Zip
+Viewing:
+
+* Commodore character set for listings and the directory in the browser,
+  read from a character ROM the user gives (e.g. from VICE), so PET
+  graphics and business set look as on the machine; nothing is shipped
 * PETSCII viewer and converter: screens with colour and cursor codes as
   ANSI/VT100 for the console, DOS ANSI (`.ans`) or HTML (one way only)
+* 6502 disassembler for the machine code behind a SYS line in View
+
+Formats:
+
+* T64 (tape container; the PET had up to two Datasettes)
+* D67 (2040), error tables, G64/G71/NIB in raw.c
+* 1581 partitions as sub directories (today a reserved range of blocks)
+* CMD formats: DNP, D1M/D2M/D4M
+* `.zip`/`.7z` archives through 7-Zip
+
+Other:
+
+* Transwarp: decoding unencrypted files back to PRG
 * CSV and text as UTF-8 with graphic characters for REL as well
+
+Not yet tested on real hardware (only with image files and test hooks):
+
+* writing and reading SD cards and USB sticks under Windows
+  (`--sd-write`, `--sd-read`, `--sd-list`), `--sd-get --clean`
+* mounting with OSFMount (`--sd-mount`, `--sd-unmount`)
 
 ### Looking into images ###
 
