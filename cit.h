@@ -474,7 +474,6 @@ void mark_sector_chain(image_type type, unsigned char *image, char* atab, unsign
 int validate_sector_chain(image_type type, unsigned char* image, char* atab, unsigned int track, int sector, unsigned int *last_track, int *last_sector);
 void init_atab(image_type type, unsigned char* image, char* atab);
 void write_atab(image_type type, unsigned char* image, char* atab);
-void validate(image_type type, unsigned char* image);
 
 /* gcr.c: GCR coding of the 1541 */
 extern const unsigned char NIBBLE_TO_GCR[];

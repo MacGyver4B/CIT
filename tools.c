@@ -967,6 +967,17 @@ tool_repair(image_type type, unsigned char *image)
         counters += bam_track_free(type, image, t) != before;
     }
     free(owner);
+    /* the header: format specifier and double sided flag */
+    int header_fixes = 0;
+    unsigned char *hdr = image + linear_sector(type, dirtrack(type), header_sector(type)) * BLOCKSIZE;
+    if (fmt(type)->dos_type && hdr[2] != fmt(type)->dos_type) {
+        hdr[2] = (unsigned char)fmt(type)->dos_type;
+        header_fixes++;
+    }
+    if ((type == IMAGE_D64 && hdr[3] != 0) || (type == IMAGE_D71 && hdr[3] != 0x80)) {
+        hdr[3] = (type == IMAGE_D71) ? 0x80 : 0;
+        header_fixes++;
+    }
     /* closed entries without blocks that point to 0/0: to the header; on
        DOS 2.7 these and the ones pointing into the header chain get a block
        of their own (VALIDATE there stops at a block marked twice) */
@@ -1035,6 +1046,9 @@ tool_repair(image_type type, unsigned char *image)
     }
     if (own_blocks) {
         printf(", %d entr%s with a block of its own", own_blocks, own_blocks == 1 ? "y" : "ies");
+    }
+    if (header_fixes) {
+        printf(", %d header byte%s", header_fixes, header_fixes == 1 ? "" : "s");
     }
     printf(".\n");
     if (no_room) {
@@ -1220,6 +1234,16 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
         for (int s = 0; s < num_sectors(type, fmt(type)->second_bam_track); s++) {
             owner[linear_sector(type, fmt(type)->second_bam_track, s)] = -1;
         }
+    }
+
+    /* the header: format specifier and double sided flag, as the DOS
+       writes them */
+    const unsigned char *hdr = image + linear_sector(type, dirtrack(type), header_sector(type)) * BLOCKSIZE;
+    if (fmt(type)->dos_type && hdr[2] != fmt(type)->dos_type) {
+        nr = add_finding(repairable, nr, "header: format specifier $%02x, %s has $%02x", hdr[2], fmt(type)->name, fmt(type)->dos_type);
+    }
+    if ((type == IMAGE_D64 && hdr[3] != 0) || (type == IMAGE_D71 && hdr[3] != 0x80)) {
+        nr = add_finding(repairable, nr, "header: double sided flag $%02x, %s has $%02x", hdr[3], fmt(type)->name, type == IMAGE_D71 ? 0x80 : 0);
     }
 
     /* directory chain */

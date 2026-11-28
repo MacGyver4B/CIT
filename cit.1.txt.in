@@ -88,10 +88,10 @@ images, GEOS files, used blocks of no file, error tables.
   The image as JSON: format, header, blocks free, every entry (type, size, crc32, blocks), free blocks per track.
 
 *--check*::
-  Report everything that is wrong: problems (data at risk), repairable things, notes. Exit code 0 clean, 1 repairable, 2 problems. -V still only guards against changing a broken image.
+  Report everything that is wrong: problems (data at risk), repairable things, notes. Exit code 0 clean, 1 repairable, 2 problems. -V is the same check.
 
 *--repair*::
-  Make the BAM anew from the files, as a VALIDATE of the drive (frees lost blocks, marks used ones, corrects counters); only if --check finds nothing worse. Unclosed files are kept.
+  Make the BAM anew from the files, as a VALIDATE of the drive (frees lost blocks, marks used ones, corrects counters; also entries at 0/0, separator lines on D80/D82, header bytes); only if --check finds nothing worse. Unclosed files are kept.
 
 *--diff other*::
   Compare with another image: header, directory, file contents and layout, BAM, used blocks (free blocks and the buffer rest behind a file end are ignored). Exit code 1 if they differ.
@@ -145,7 +145,7 @@ a new one.
   Write binary patch from file to track t, sector s, offset o.
 
 *-V*::
-  Do not modify image unless it is in valid CBM DOS format.
+  Validate: alone the same as --check (report, exit code 0/1/2); with changes (-w, --delete ...) the report, and nothing is written unless --check finds nothing.
 
 === File Related
 

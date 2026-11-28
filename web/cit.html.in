@@ -764,15 +764,12 @@ async function copyEntry(src, e, target) {
 /* Validate: only checks; if the BAM is all that is wrong, offers to repair it */
 async function validateImage(img) {
   hideAsk();
-  const r = await run(["-V", img]);
-  if (!r.code) return;
-  const c = await cit(["--check", img]);
-  if (c.code === 1) {
-    log(c.out.split("\n").filter(l => !/^cit --repair/.test(l)).join("\n") + "\n");
-    ask("Only the BAM is wrong. Repair it like a VALIDATE of the drive? Only the copy here changes; download it afterwards.",
+  const r = await run(["-V", img]);          /* -V is --check: report and exit code */
+  if (r.code === 1) {
+    ask("Only repairable things are wrong. Repair them like a VALIDATE of the drive? Only the copy here changes; download it afterwards.",
         "Repair", async () => { await run(["--repair", img]); await run(["-V", img]); });
-  } else if (c.code === 2) {
-    log("More than the BAM is wrong (see Check); cit does not repair that by itself.\n", "err");
+  } else if (r.code === 2) {
+    log("There are problems beyond repair (see above); cit does not repair them by itself.\n", "err");
   }
 }
 /* questions are asked in the page: confirm() and prompt() are blocked in

@@ -290,10 +290,10 @@ on a real 8050; after `cit --repair` the 8050 says 00 OK and leaves the
 image byte for byte as it is. A 1581 partition made by the 1581 and
 validated by it is read by cit with the same BAM.
 
-Also changed from cc1541: `-V` accepts several entries for the same blocks
-(the start block was overwritten while marking the chain), the filename
-hash check for Krill's loader only runs on D41 images and leaves out DEL
-entries (the loader cannot load them; cc1541 only left out deleted ones).
+Also changed from cc1541: `-V` is the check of `--check` (see "Looking
+into images"); the filename hash check for Krill's loader only runs on D41
+images and leaves out DEL entries (the loader cannot load them; cc1541 only
+left out deleted ones).
 
 ### 1581 partitions ###
 
@@ -380,9 +380,13 @@ after them.
   (BAM counters, used blocks of no file, blocks in use but free in the BAM,
   unclosed files, closed entries at 0/0) and notes (directory art links,
   Transwarp data, block counts shown, separator lines pointing into the
-  directory, 1581 partitions); runs of blocks are shown as ranges. Exit code 0
-  clean, 1 repairable, 2 problems. `-V` still only guards against changing
-  a broken image.
+  directory, 1581 partitions), also the format specifier and the double
+  sided flag in the header; runs of blocks are shown as ranges. Exit code 0
+  clean, 1 repairable, 2 problems.
+* `-V` - the same check: alone it is `--check` (report, exit code); with
+  changes (`-w`, `--delete` ...) it shows the report and writes nothing
+  unless `--check` finds nothing. cc1541 had a check of its own here; there
+  is only one now, so `-V` and `--check` cannot disagree.
 * `--delete name` - deletes files as the drive does (SCRATCH, wildcards as
   `-X`): the entry gets file type 0, its blocks are freed in the BAM, the
   data stays, so `-R 1` can often bring it back. Only blocks that belong
@@ -391,7 +395,9 @@ after them.
   number of `--json` and `--check`), for several entries of the same name.
 * `--repair` - makes the BAM anew from the files, as a VALIDATE of the
   drive does: lost blocks are freed, blocks in use marked, the counters
-  corrected; closed entries at 0/0 are pointed to the header. Only when
+  corrected; closed entries at 0/0 are pointed to the header (D80/D82:
+  given a block of their own, as separator lines into the header chain),
+  the format specifier and double sided flag in the header set. Only when
   `--check` finds nothing but repairable things (otherwise it changes
   nothing and exits with 2); unclosed files are kept, the drive would
   delete them. Can come before `-V -w ...` in one call.
@@ -510,7 +516,8 @@ are dropped onto the page, live in memory and are downloaded again.
   entry
 * double click on a name: rename it (`--rename`); characters as shown,
   `{$xx}` for any byte
-* Validate only checks; if only the BAM is wrong it offers `--repair`
+* Validate (`-V`, the same as Check) only checks; if only repairable
+  things are wrong it offers `--repair`
 * every entry has Extract, View and a tick box. View shows BASIC as
   listing (a program with a SYS line also with a hex dump of the machine
   code behind it, at its memory addresses), SEQ as text, REL as CSV,
@@ -638,7 +645,9 @@ Not released yet
   any block marked twice) it gets a block of its own, shown as 1. --check
   reports such entries, --repair bends them or gives them a block, -V
   warns and goes on. Tested with the drives in VICE.
-* -V checks DEL entries with a block of their own like files.
+* -V is the check of --check (alone the same, with changes the guard);
+  cc1541's check of its own is gone. --check also checks the format
+  specifier and double sided flag of the header, --repair sets them.
 * 1581 partitions are a reserved range of blocks for --check, --repair,
   -V and --delete; -X and --convert leave them out.
 * The hash check for Krill's loader leaves out DEL entries.

@@ -84,10 +84,10 @@ usage(void)
     printf("              (type, size, crc32, blocks), free blocks per track.\n");
     printf("--check       Report everything that is wrong: problems (data at risk),\n");
     printf("              repairable things, notes. Exit code 0 clean, 1 repairable,\n");
-    printf("              2 problems. -V still only guards against changing a broken\n");
-    printf("              image.\n");
+    printf("              2 problems. -V is the same check.\n");
     printf("--repair      Make the BAM anew from the files, as a VALIDATE of the drive\n");
-    printf("              (frees lost blocks, marks used ones, corrects counters);\n");
+    printf("              (frees lost blocks, marks used ones, corrects counters; also\n");
+    printf("              entries at 0/0, separator lines on D80/D82, header bytes);\n");
     printf("              only if --check finds nothing worse. Unclosed files are kept.\n");
     printf("--diff other  Compare with another image: header, directory, file contents\n");
     printf("              and layout, BAM, used blocks (free blocks and the buffer rest\n");
@@ -129,7 +129,9 @@ usage(void)
     printf("-H message    Hidden BAM message. Only for D64 (up to 85 chars) or SPEED DOS\n");
     printf("              (up to 20 chars).\n");
     printf("-p t,s,o,file Write binary patch from file to track t, sector s, offset o.\n");
-    printf("-V            Do not modify image unless it is in valid CBM DOS format.\n\n");
+    printf("-V            Validate: alone the same as --check (report, exit code 0/1/2);\n");
+    printf("              with changes (-w, --delete ...) the report, and nothing is\n");
+    printf("              written unless --check finds nothing.\n\n");
     printf("File Related:\n");
     printf("============\n");
     printf("-w localname  Write local file to disk, if filename is not set then the\n");
@@ -2447,6 +2449,12 @@ main(int argc, char* argv[])
         return -1;
     }
     imagepath = argv[argc-1];
+    if (dovalidate && !modified && num_files == 0 && num_patches == 0) {
+        /* -V with nothing to write is --check */
+        dovalidate = 0;
+        do_check = true;
+        tool_only = true;
+    }
     if (check_zero_text(textopt.seq00, "--seq-00") != 0 || check_zero_text(textopt.rel00, "--rel-00") != 0) {
         return -1;
     }
@@ -2772,7 +2780,20 @@ main(int argc, char* argv[])
             }
         }
         if (dovalidate) {
-            validate(type, image);
+            /* -V: the report of --check; alone it is --check, with changes
+               nothing is written unless the image is clean */
+            int c = tool_check(type, image);
+            if (!modified && num_files == 0 && num_patches == 0 && num_renames == 0 && num_dirmoves == 0
+                && num_deletions == 0 && num_delete_numbers == 0) {
+                free(image);
+                return c;
+            }
+            if (c != 0) {
+                fprintf(stderr, "ERROR: -V: the image is not clean (see above), nothing is written%s\n",
+                        c == 1 ? "; cit --repair helps" : "");
+                free(image);
+                return c;
+            }
         }
         for (int k = 0; k < num_renames; k++) {
             if (!tool_rename(type, image, rename_numbers[k], rename_names[k])) {
