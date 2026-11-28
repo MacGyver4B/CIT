@@ -377,7 +377,7 @@ async function run(args) {
 function fmtSize(n) { return n < 10240 ? n + " B" : n < 10485760 ? Math.round(n / 1024) + " KB" : Math.round(n / 1048576) + " MB"; }
 function refreshFiles() {
   const ul = $("files"); ul.innerHTML = "";
-  [...FS.keys()].filter(n => !/^_(add|copy)_\//.test(n)).sort().forEach(name => {
+  [...FS.keys()].filter(n => !/^_(add|copy|view)_\//.test(n)).sort().forEach(name => {
     const li = document.createElement("li"); if (name === selected) li.className = "sel";
     li.innerHTML = '<span class="n"></span><span class="s"></span>';
     li.querySelector(".n").textContent = name; li.querySelector(".s").textContent = fmtSize(FS.get(name).size);
@@ -709,10 +709,24 @@ async function viewEntry(img, e) {
   const { r, files } = await extractAside(img, e, true);
   if (!files.length) { log(r.err || "nothing to show\n", "err"); return; }
   const f = files[0];
-  const text = /\.(bas|txt|csv)$/i.test(f.name);
+  let text = /\.(bas|txt|csv)$/i.test(f.name) ? new TextDecoder().decode(f.data) : null, note = "";
+  if (text === null && /\.prg$/i.test(f.name)) {
+    /* a program -XA kept as PRG (e.g. a SYS line with machine code behind
+       it): its BASIC part as listing, as far as there is one */
+    const tmp = "_view_/" + f.name;
+    DIRS.add("_view_"); FS.set(tmp, { data: f.data, size: f.data.length });
+    try {
+      const l = await cit(["--basic", "list", tmp]);
+      if (!l.code && l.out.trim()) {
+        text = l.out;
+        const m = /(\d+) bytes behind/.exec(l.err);
+        if (m) note = ", + " + m[1] + " bytes machine code not listed";
+      }
+    } finally { FS.delete(tmp); DIRS.delete("_view_"); }
+  }
   viewFile = f;
-  $("vtitle").textContent = '"' + displayName(e) + '"  ' + e.type + ", " + f.data.length + " bytes" + (text ? "" : ", hex");
-  $("vtext").textContent = text ? new TextDecoder().decode(f.data) : hexdump(f.data, f.data.length);
+  $("vtitle").textContent = '"' + displayName(e) + '"  ' + e.type + ", " + f.data.length + " bytes" + (text === null ? ", hex" : note);
+  $("vtext").textContent = text !== null ? text : hexdump(f.data, f.data.length);
   $("view").hidden = false;
   if ($("view").scrollIntoView) $("view").scrollIntoView({ block: "nearest" });
 }

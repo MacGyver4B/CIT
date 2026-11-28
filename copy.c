@@ -850,6 +850,9 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
         if (filetype == FILETYPEDEL) {
             continue;
         }
+        if ((filetype & 7) == 0 && image[dirblock + FILETRACKOFFSET] == (unsigned)dirtrack(type)) {
+            continue; /* a separator line pointing into the directory: no file */
+        }
         unsigned char *filename = image + dirblock + FILENAMEOFFSET;
         for (int p = 0; p < num_patterns; p++) {
             unsigned char petscii[FILENAMEMAXSIZE];

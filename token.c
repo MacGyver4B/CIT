@@ -496,31 +496,53 @@ list_line(sbuf *b, const basic_version *v, const unsigned char *body, int len)
     }
 }
 
+/* the next line as the ROM finds it when it links the program anew
+   (LOAD, RUN): the line ends at its 0 byte, whatever the link says.
+   o is the offset of the line's link; returns the offset of the next
+   line, 0 at the end of the program (link high byte 0), -1 if this is no
+   line; *link_ok tells if the stored link was right */
+static int
+next_line(const unsigned char *d, int size, unsigned int la, int o, bool *link_ok)
+{
+    if (o + 1 >= size) {
+        return -1;
+    }
+    if (d[o + 1] == 0) {
+        return 0;
+    }
+    int i = o + 4;
+    while (i < size && d[i] != 0) {
+        i++;
+    }
+    if (i >= size || i - (o + 4) > 255) {
+        return -1;
+    }
+    *link_ok = (unsigned int)(d[o] | (d[o + 1] << 8)) == la + (unsigned int)(i + 1) - 2;
+    return i + 1;
+}
+
 /* walks the program; -1 if this is no BASIC program, else the number of
-   bytes used (behind them may follow machine code) */
+   bytes used (behind them may follow machine code). Wrong links are
+   accepted as long as most of them are right, as the ROM links the
+   program anew anyway. */
 static int
 walk(const unsigned char *d, int size, unsigned int la)
 {
-    unsigned int p = la;
-    for (int lines = 0; lines < 65536; lines++) {
-        int o = (int)(p - la) + 2;
-        if (o + 1 >= size) {
+    int o = 2;
+    int lines = 0;
+    int bad = 0;
+    while (lines < 65536) {
+        bool ok = true;
+        int next = next_line(d, size, la, o, &ok);
+        if (next < 0) {
             return -1;
         }
-        unsigned int link = d[o] | (d[o + 1] << 8);
-        if (link == 0) {
-            return o + 2;
+        if (next == 0) {
+            return (bad * 2 > lines) ? -1 : o + 2;
         }
-        int next = (int)(link - la) + 2;
-        if (link <= p + 4 || next > size || d[next - 1] != 0) {
-            return -1;
-        }
-        for (int i = o + 4; i < next - 1; i++) {
-            if (d[i] == 0) {
-                return -1;
-            }
-        }
-        p = link;
+        lines++;
+        bad += ok ? 0 : 1;
+        o = next;
     }
     return -1;
 }
@@ -542,20 +564,19 @@ basic_list(const unsigned char *d, int size, const char *version, int *used)
     *used = end;
     sbuf b = { NULL, 0, 0 };
     sput(&b, "");
-    unsigned int p = la;
+    int o = 2;
     for (;;) {
-        int o = (int)(p - la) + 2;
-        unsigned int link = d[o] | (d[o + 1] << 8);
-        if (link == 0) {
+        bool ok;
+        int next = next_line(d, size, la, o, &ok);
+        if (next <= 0) {
             break;
         }
-        int next = (int)(link - la) + 2;
         char num[16];
         snprintf(num, sizeof num, "%5u ", d[o + 2] | (d[o + 3] << 8));
         sput(&b, num);
         list_line(&b, v, d + o + 4, next - 1 - (o + 4));
         sput(&b, "\n");
-        p = link;
+        o = next;
     }
     return b.p;
 }
