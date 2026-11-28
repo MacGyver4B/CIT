@@ -881,8 +881,95 @@ print_findings(const char *title, const finding *list, int n)
     }
 }
 
+static bool check_quiet;          /* findings are only counted (--repair) */
+static bool check_transwarp;      /* the last check found Transwarp files */
+
+static int check_core(image_type type, const unsigned char *image, int *owner_out);
+
+/* --check: reports problems, repairable things and notes */
 int
 tool_check(image_type type, const unsigned char *image)
+{
+    check_quiet = false;
+    return check_core(type, image, NULL);
+}
+
+/* --repair: the BAM made anew from the blocks in use, as a VALIDATE of the
+   drive; only when --check finds nothing but repairable things. Unclosed
+   files are kept (the drive would delete them). Returns 0 if the image is
+   clean afterwards, 1 if there was nothing to do, 2 if it was refused. */
+int
+tool_repair(image_type type, unsigned char *image)
+{
+    int nb = image_num_blocks(type);
+    int *owner = malloc(sizeof(int) * nb);
+    if (owner == NULL) {
+        fprintf(stderr, "ERROR: Memory allocation error\n");
+        exit(-1);
+    }
+    check_quiet = true;
+    int c = check_core(type, image, owner);
+    check_quiet = false;
+    if (c == 0) {
+        printf("Nothing to repair.\n");
+        free(owner);
+        return 1;
+    }
+    if (c == 2 || check_transwarp) {
+        printf("Not repaired: %s\n", check_transwarp
+               ? "the image has Transwarp files, their data is in no chain the BAM could be made from."
+               : "there are problems beyond the BAM, see --check.");
+        tool_check(type, image);
+        free(owner);
+        return 2;
+    }
+    int freed = 0;
+    int allocated = 0;
+    /* the bitmap */
+    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+        for (int s = 0; s < num_sectors(type, t); s++) {
+            int count, bitmap, bit;
+            bam_entry(type, t, s, &count, &bitmap, &bit);
+            bool used = owner[linear_sector(type, t, s)] != 0;
+            bool was_free = (image[bitmap + (bit >> 3)] >> (bit & 7)) & 1;
+            if (used && was_free) {
+                image[bitmap + (bit >> 3)] &= ~(1 << (bit & 7));
+                allocated++;
+            } else if (!used && !was_free) {
+                image[bitmap + (bit >> 3)] |= 1 << (bit & 7);
+                freed++;
+            }
+        }
+    }
+    /* the counters, from the bitmap */
+    int counters = 0;
+    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+        int before = bam_track_free(type, image, t);
+        for (int s = 0; s < num_sectors(type, t); s++) {
+            int count, bitmap, bit;
+            bam_entry(type, t, s, &count, &bitmap, &bit);
+            image[count] = 0;
+        }
+        for (int s = 0; s < num_sectors(type, t); s++) {
+            int count, bitmap, bit;
+            bam_entry(type, t, s, &count, &bitmap, &bit);
+            if ((image[bitmap + (bit >> 3)] >> (bit & 7)) & 1) {
+                image[count]++;
+            }
+        }
+        counters += bam_track_free(type, image, t) != before;
+    }
+    free(owner);
+    printf("Repaired: %d block%s freed, %d block%s marked as used, %d track counter%s corrected.\n",
+           freed, freed == 1 ? "" : "s", allocated, allocated == 1 ? "" : "s", counters, counters == 1 ? "" : "s");
+    check_quiet = true;
+    c = check_core(type, image, NULL);
+    check_quiet = false;
+    return c;
+}
+
+static int
+check_core(image_type type, const unsigned char *image, int *owner_out)
 {
     static finding problems[MAXFINDINGS];
     static finding repairable[MAXFINDINGS];
@@ -1083,10 +1170,19 @@ tool_check(image_type type, const unsigned char *image)
         }
     }
 
-    print_findings("problems (data at risk or lost)", problems, np);
-    print_findings("repairable", repairable, nr);
-    print_findings("notes", notes, nn);
-    printf("%d problem%s, %d repairable, %d note%s\n", np, np == 1 ? "" : "s", nr, nn, nn == 1 ? "" : "s");
+    check_transwarp = transwarp;
+    if (!check_quiet) {
+        print_findings("problems (data at risk or lost)", problems, np);
+        print_findings("repairable", repairable, nr);
+        print_findings("notes", notes, nn);
+        printf("%d problem%s, %d repairable, %d note%s\n", np, np == 1 ? "" : "s", nr, nn, nn == 1 ? "" : "s");
+        if (nr && !np && !transwarp) {
+            printf("cit --repair makes the BAM anew from the files.\n");
+        }
+    }
+    if (owner_out != NULL) {
+        memcpy(owner_out, owner, sizeof(int) * nb);
+    }
     free(owner);
     free(chain);
     free(seen);

@@ -334,7 +334,7 @@ header_sector(image_type type)
     return fmt(type)->header_sector;
 }
 
-static void
+void
 bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *bit)
 {
     int bam;
@@ -1174,12 +1174,14 @@ validate(image_type type, unsigned char* image)
             num_free += (1 - bam_used);
             if (bam_used != atab_used) {
                 fprintf(stderr, "ERROR: validation failed, BAM (%s) is not consistent with files (%s) for track %u sector %d\n", bam_used ? "used" : "free", atab_used ? "used" : "free", t, s);
+                fprintf(stderr, "       cit --check shows more, cit --repair makes the BAM anew\n");
                 exit(-1);
             }
         }
         exp_free = bam_track_free(type, image, t);
         if (exp_free != num_free) {
             fprintf(stderr, "ERROR: validation failed, BAM number of free blocks (%d) is not consistent with the bitmap (%d free) for track %u\n", exp_free, num_free, t);
+            fprintf(stderr, "       cit --check shows more, cit --repair makes the BAM anew\n");
             exit(-1);
         }
     }

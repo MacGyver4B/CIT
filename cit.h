@@ -409,6 +409,7 @@ bool tool_block(image_type type, const unsigned char *image, const char *arg);
 bool tool_poke(image_type type, unsigned char *image, const char *arg);
 int tool_diff(image_type type, const unsigned char *image, const char *other_path);
 int tool_check(image_type type, const unsigned char *image);
+int tool_repair(image_type type, unsigned char *image);
 void tool_json(image_type type, const unsigned char *image);
 
 /* copy.c (--convert): the directory entries of an image with their data */
@@ -445,6 +446,7 @@ ts_block **auto_plan(image_type type, const unsigned char *image, imagefile *fil
 bool dos_first_block(image_type type, const unsigned char *image, int *track, int *sector);
 bool dos_next_block(image_type type, const unsigned char *image, int *track, int *sector, int increment);
 bool is_system_block(image_type type, int track, int sector);
+void bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *bit);
 bool swap_dir_entries(image_type type, unsigned char *image, const unsigned char *pname, int position);
 int bam_track_free(image_type type, const unsigned char *image, int track);
 int header_sector(image_type type);

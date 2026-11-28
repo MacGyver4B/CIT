@@ -256,6 +256,14 @@ tools_test() {
     if [ $? -eq 2 ] && grep -q "invalid block 99/1" out; then ok; else bad "--check of a broken chain"; fi
     if "$CIT" --diff k.d64 bad.d64 > out 2>&1; then bad "--diff must report the change"; else grep -q "block chain broken" out && ok || bad "--diff output"; fi
     if "$CIT" --json k.d64 | grep -q '"crc32": "93aaf669"'; then ok; else bad "--json"; fi
+    # --repair: a lost block (track 30 sector 0 used in the BAM) is freed again,
+    # the image is the same as before; a broken chain is refused
+    cp k.d64 lost.d64 && "$CIT" -q --poke 18/0:120=17,0xfe lost.d64
+    "$CIT" --check lost.d64 > /dev/null; c=$?
+    "$CIT" -q --repair lost.d64 > out 2>&1
+    if [ $c -eq 1 ] && grep -q "1 block freed" out && cmp -s k.d64 lost.d64; then ok; else bad "--repair of a lost block"; fi
+    cp bad.d64 bad0.d64; "$CIT" -q --repair bad.d64 > out 2>&1; c=$?
+    if [ $c -eq 2 ] && grep -q "Not repaired" out && cmp -s bad.d64 bad0.d64; then ok; else bad "--repair must refuse a broken chain"; fi
     # a separator line pointing into the directory is a note, not a problem
     "$CIT" -q -f "#c0#c0#c0" -T DEL -L sep.d64 && "$CIT" -q --poke 18/1:3=18,0 sep.d64
     "$CIT" --check sep.d64 > out 2>&1

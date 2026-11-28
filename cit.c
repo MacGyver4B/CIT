@@ -86,6 +86,9 @@ usage(void)
     printf("              repairable things, notes. Exit code 0 clean, 1 repairable,\n");
     printf("              2 problems. -V still only guards against changing a broken\n");
     printf("              image.\n");
+    printf("--repair      Make the BAM anew from the files, as a VALIDATE of the drive\n");
+    printf("              (frees lost blocks, marks used ones, corrects counters);\n");
+    printf("              only if --check finds nothing worse. Unclosed files are kept.\n");
     printf("--diff other  Compare with another image: header, directory, file contents\n");
     printf("              and layout, BAM, used blocks (free blocks and the buffer rest\n");
     printf("              behind a file end are ignored). Exit code 1 if they differ.\n");
@@ -1836,6 +1839,7 @@ main(int argc, char* argv[])
     const char *layout_pattern = NULL; /* --layout */
     const char *diff_path = NULL;     /* --diff */
     bool do_check = false;            /* --check */
+    bool do_repair = false;           /* --repair */
     bool do_json = false;             /* --json */
     const char *tool_args[MAXNUMFILES]; /* --block and --poke in their order */
     bool tool_is_poke[MAXNUMFILES];
@@ -2166,6 +2170,9 @@ main(int argc, char* argv[])
             tool_only = true;
         } else if (strcmp(argv[j], "--check") == 0) {
             do_check = true;
+            tool_only = true;
+        } else if (strcmp(argv[j], "--repair") == 0) {
+            do_repair = true;
             tool_only = true;
         } else if (strcmp(argv[j], "--diff") == 0) {
             if (argc < j + 2) {
@@ -2656,6 +2663,16 @@ main(int argc, char* argv[])
             } else {
                 fprintf(stderr, "ERROR: Wrong filesize: expected to read %u bytes, but read %u bytes\n", imagesize, (unsigned int) read_size);
                 return -1;
+            }
+        }
+        if (do_repair) {
+            int c = tool_repair(type, image);
+            if (c == 2) {
+                free(image);
+                return 2;
+            }
+            if (c == 0) {
+                modified = 1;
             }
         }
         if (dovalidate) {

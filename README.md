@@ -275,8 +275,14 @@ do, cit stops after them.
   chains, blocks of two files, REL index, directory chain), repairable
   (BAM counters, used blocks of no file, blocks in use but free in the BAM,
   unclosed files) and notes (directory art links, Transwarp data, block
-  counts shown). Exit code 0 clean, 1 repairable, 2 problems. `-V` still
-  only guards against changing a broken image.
+  counts shown, separator lines pointing into the directory). Exit code 0
+  clean, 1 repairable, 2 problems. `-V` still only guards against changing
+  a broken image.
+* `--repair` - makes the BAM anew from the files, as a VALIDATE of the
+  drive does: lost blocks are freed, blocks in use marked, the counters
+  corrected. Only when `--check` finds nothing but repairable things
+  (otherwise it changes nothing and exits with 2); unclosed files are kept,
+  the drive would delete them. Can come before `-V -w ...` in one call.
 * `--json` - format, header, blocks free, every entry (type, flags, size,
   crc32, blocks) and free blocks per track, for scripts or a GUI
 
@@ -383,7 +389,10 @@ WebAssembly (about 330 KB). Open it in a browser, also offline from the
 disk; nothing is installed and no file leaves the computer. Images and
 files are dropped onto the page, live in memory and are downloaded again.
 Buttons for the usual things (directory, `-XA`, `-X`, check, checksums,
-validate), and a command line for every other option of cit. "Help" opens a
+validate), and a command line for every other option of cit. Every entry
+has Extract and View; an entry dragged onto another image in the file list
+is copied there. Validate only checks; if only the BAM is wrong it offers
+`--repair`. "Help" opens a
 page with examples for the command line (a click puts one into it) and
 the full option list.
 
