@@ -1,8 +1,5 @@
 = cit(1)
-Björn Esser
 :doctype:       manpage
-:Author:        JackAsser, Krill, Claus, Björn Esser
-:Email:         besser82@fedoraproject.org
 :manvolnum:     1
 :manversion:    v@@VERSION@@
 :manmanual:     cit manual
@@ -11,12 +8,35 @@ Björn Esser
 
 == Name
 
-cit - Commodore Image Tools: create and edit Commodore disk images in
-D64, D71 or D81 format
+cit - Commodore Image Tools: create, look into, convert and repair
+Commodore disk images (D64, D71, D81, D80, D82, D90)
 
 == Synopsis
 
-*cit* [_options_] image.[_d64|d71|d81_]
+*cit* [_options_] _image_.[_d64|d71|d81|d80|d82|d90_]
+
+*cit* *--sums* _file_...
+
+*cit* *--basic* *list*|*crunch*|*versions* ...
+
+*cit* *--sd-new*|*--sd-dir*|*--sd-put*|*--sd-get*|... _image_ ...
+
+== Description
+
+cit creates and changes images of Commodore floppy disks and hard disks:
+the 1541, 2031/4040, 1571, 1581, 8050, 8250/SFD-1001 and D9060/D9090.
+Files are written, extracted (also converted to listings, text and CSV),
+copied between images and folders, deleted and moved in the directory;
+images are checked, compared and repaired. It also handles images of
+FAT formatted SD cards and USB sticks, lists and tokenizes BASIC
+programs and computes checksums of any file.
+
+Without anything to do, *cit* _image_ lists the directory. A new image is
+made when the image file does not exist; its format comes from the file
+extension or *-D*.
+
+The README describes everything in detail, with examples. There is also
+a version for the browser: https://macgyver4b.github.io/CIT/
 
 == Options
 
@@ -28,6 +48,81 @@ D64, D71 or D81 format
 *-i id*::
   Disk ID, default='00 2a'.
 
+*-D format*::
+  Image format, overrides the file name extension:
++
+....
+d40  D64 for 2031/4040 (no Transwarp, 35 tracks)
+d41  D64 for the 1541 (also d64, default for .d64)
+d71  1571, d81 1581, d80 8050, d82 8250/SFD-1001
+d60  D9060, d90 D9090 (hard disks, .d90 for both as in VICE;
+     an existing image tells by its size)
+....
+
+*--convert src*::
+  Copy all files of an image or a folder; the source is only read.
++
+....
+image -> new image: laid out anew (also another format),
+         disk name and id of the source unless -n/-i
+image -> existing image: files are added
+image -> folder: x00 files (P00/S00/U00/R00), numbered
+         in directory order
+folder -> image: x00 files with their name and type,
+         other files as PRG, in file name order
+A new target is a folder unless it has an image extension
+or -D is given. Not copied (with a warning): REL files into
+images, GEOS files, used blocks of no file, error tables.
+....
+
+*--layout name*::
+  Blocks of the files matching name in chain order (wildcards as -X); REL files with super side sector and side sectors.
+
+*--block t/s*::
+  Hex dump of block t/s.
+
+*--poke t/s:offset=value[,value...]*::
+  Set bytes of block t/s. Numbers are decimal, or hex with 0x or $ in front. Several --block and --poke are done in the order given.
+
+*--json*::
+  The image as JSON: format, header, blocks free, every entry (type, size, crc32, blocks), free blocks per track.
+
+*--check*::
+  Report everything that is wrong: problems (data at risk), repairable things, notes. Exit code 0 clean, 1 repairable, 2 problems. -V still only guards against changing a broken image.
+
+*--repair*::
+  Make the BAM anew from the files, as a VALIDATE of the drive (frees lost blocks, marks used ones, corrects counters); only if --check finds nothing worse. Unclosed files are kept.
+
+*--diff other*::
+  Compare with another image: header, directory, file contents and layout, BAM, used blocks (free blocks and the buffer rest behind a file end are ignored). Exit code 1 if they differ.
+
+*--sums*::
+  Checksums of every file (REL: the data): CRC32, CRC-16 (XMODEM, CCITT-FALSE, ARC), XOR, CBM ROM sum, sums, MD5, SHA-1. "cit --sums file..." takes any files (PRG, ROM dumps); images also list their files. The tools only read the image (--poke changes it); without anything else to do, cit stops after them.
+
+*--config file*::
+  Settings file instead of cit.ini (next to the program, or %APPDATA%\cit, ~/.config/cit): basic.tokens, osfmount, sd.letter, alloc.\*, disk.name, text.\*, csv.sep, seq.\*, rel.00; the command line wins.
+
+*--dirmove n m*::
+  Move entry n to position m, the entries in between move up or down; several are done in the order given, each on the directory as the one before left it.
+
+*--dirpos name n*::
+  Swap the directory entry of name with entry n (1: the "\*" file); for new files with --alloc auto, n = 1 also places the file next to the directory track.
+
+*--alloc mode*::
+  Block allocation:
++
+....
+cc1541  from track 1 upwards (default for D41 and with
+        Transwarp or the placement options below)
+dos     as the drive: from the directory track outwards
+auto    first file next to the directory track, large files
+        on whole tracks from the outside, small files into
+        the best fitting gap; dos and auto use the sector
+        increment of the drive's DOS
+Other default: dos to add to an existing image, auto for
+a new one.
+....
+
 *-4*::
   Use tracks 35-40 with SPEED DOS BAM formatting.
 
@@ -35,15 +130,13 @@ D64, D71 or D81 format
   Use tracks 35-40 with DOLPHIN DOS BAM formatting.
 
 *-d track*::
-  Maintain a shadow directory (copy of the actual directory without
-  a valid BAM).
+  Maintain a shadow directory (copy of the actual directory without a valid BAM).
 
 *-g filename*::
   Write additional g64 output file with given name.
 
 *-H message*::
-  Hidden BAM message. Only for D64 (up to 85 chars) or SPEED DOS
-  (up to 20 chars).
+  Hidden BAM message. Only for D64 (up to 85 chars) or SPEED DOS (up to 20 chars).
 
 *-p t,s,o,file*::
   Write binary patch from file to track t, sector s, offset o.
@@ -54,16 +147,13 @@ D64, D71 or D81 format
 === File Related
 
 *-w localname*::
-  Write local file to disk, if filename is not set then the
-  local name is used. After file written, the filename is unset.
+  Write local file to disk, if filename is not set then the local name is used. After file written, the filename is unset.
 
 *-f filename*::
-  Use filename as name when writing next file, use prefix # to
-  include arbitrary PETSCII characters (e.g. -f "start#a0,8,1").
+  Use filename as name when writing next file, use prefix # to include arbitrary PETSCII characters (e.g. -f "start#a0,8,1").
 
 *-T filetype*::
-  Filetype for next file, allowed parameters are PRG, SEQ, USR, REL
-  and DEL, or a decimal number between 0 and 255. Default is PRG.
+  Filetype for next file, allowed parameters are PRG, SEQ, USR, REL and DEL, or a decimal number between 0 and 255. Default is PRG.
 
 *-P*::
   Set write protect flag for next file.
@@ -72,26 +162,49 @@ D64, D71 or D81 format
   Set open flag for next file.
 
 *-B numblocks*::
-  Write the given value as file size in blocks to the directory for
-  the next file. Not applicable for Transwarp files.
+  Write the given value as file size in blocks to the directory for the next file. Not applicable for Transwarp files.
 
 *-L*::
-  Add dir entry without writing file (track and sector will be 0),
-  requires a filename given with -f.
+  Add dir entry without writing file (track and sector will be 0), requires a filename given with -f.
 
 *-l filename*::
-  Write loop file (an additional dir entry) to existing file to
-  disk. Wildcards * and ? are supported. Set filename with -f.
+  Write loop file (an additional dir entry) to existing file to disk. Wildcards \* and ? are supported. Set filename with -f.
 
 *-N*::
-  Force creation of a new directory entry, even if a file with the
-  same name exists already.
+  Force creation of a new directory entry, even if a file with the same name exists already.
 
 *-o*::
   Do not overwrite if file with same name exists already.
 
+*--delete name*::
+  Delete files as the drive does (wildcards as -X): the entry is scratched, its blocks freed, the data stays (-R can bring it back). Blocks shared with other entries stay used.
+
+*--delete-entry n*::
+  The same for entry n (number as in --json, --check).
+
 *-X filename*::
-  Extract file from disk image. Wildcards * and ? are supported.
+  Extract file from disk image. Wildcards \* and ? are supported.
+
+*-XA filename*::
+  Extract with conversion: BASIC as listing (see --basic), SEQ as text, REL as CSV; only where the way back gives the same bytes, else as -X. -w and --convert take these files back (-T before -w switches that off).
+
+*--seq mode*::
+  SEQ for -XA: auto (default), raw, ascii, utf8.
+
+*--seq-00 x*::
+  $00 in SEQ text: eol (line end instead of CR) or a text like "|" or "\{EOR}" (default \{0x00}).
+
+*--rel-00 x*::
+  $00 in REL records: sep (field separator instead of CR) or a text.
+
+*--csv-sep c*::
+  CSV separator, default ; (or tab).
+
+*--charset cs*::
+  lower (default) or upper character set for text.
+
+*--crlf --lf --cr*::
+  Line end of text (default: that of the system).
 
 === Track/Sector Control
 
@@ -99,14 +212,10 @@ D64, D71 or D81 format
   Default sector interleave, default=10. Not applicable for D81.
 
 *-s value*::
-  Next file sector interleave, valid after each file.
-  The interleave value falls back to the default value set by -S
-  after the first sector of the next file. Not applicable for D81
-  or Transwarp files.
+  Next file sector interleave, valid after each file. The interleave value falls back to the default value set by -S after the first sector of the next file. Not applicable for D81 or Transwarp files.
 
 *-e*::
-  Start next file on an empty track (default start sector is
-  current sector plus interleave).
+  Start next file on an empty track (default start sector is current sector plus interleave).
 
 *-E*::
   Try to fit file on a single track.
@@ -115,18 +224,13 @@ D64, D71 or D81 format
   Restrict next file blocks to the specified track or higher.
 
 *-b sector*::
-  Set next file beginning sector to the specified value.
-  Not applicable for D81 or Transwarp files.
+  Set next file beginning sector to the specified value. Not applicable for D81 or Transwarp files.
 
 *-F value*::
-  Next file first sector on a new track (default=0).
-  Any negative value assumes aligned tracks and uses current
-  sector + interleave - value. After each file, the value falls
-  back to the default. Not applicable for D81.
+  Next file first sector on a new track (default=0). Any negative value assumes aligned tracks and uses current sector + interleave - value. After each file, the value falls back to the default. Not applicable for D81.
 
 *-t*::
-  Use directory track to also store files (makes -x useless)
-  (default no).
+  Use directory track to also store files (makes -x useless) (default no).
 
 *-u numblocks*::
   When using -t, amount of dir blocks to leave free (default=2).
@@ -140,27 +244,49 @@ D64, D71 or D81 format
 === Fastloader Specific
 
 *-M numchars*::
-  Hash computation maximum filename length, this must
-  match loader option FILENAME_MAXLENGTH in Krill's loader.
-  Default is 16.
+  Hash computation maximum filename length, this must match loader option FILENAME_MAXLENGTH in Krill's loader. Default is 16.
 
 *-m*::
-  Ignore filename hash collisions, without this switch a collision
-  results in an error.
+  Ignore filename hash collisions, without this switch a collision results in an error.
 
 *-W localname*::
-  Like -w, but encode file in Transwarp format.
-  Provide Transwarp bootfile as last file using
-  "-f 'transwarp vX.YZ' -w 'transwarp vX.YZ.prg'"
+  Like -w, but encode file in Transwarp format. Provide Transwarp bootfile as last file using "-f 'transwarp vX.YZ' -w 'transwarp vX.YZ.prg'"
 
 *-A value*::
-  Select allocation strategy for Transwarp files (default 1).
-  0: allocate in the order given on the commandline.
-  1: save disk space by reordering transwarp files.
+  Select allocation strategy for Transwarp files (default 1). 0: allocate in the order given on the commandline. 1: save disk space by reordering transwarp files.
 
 *-K key*::
-  Set an encryption key for Transwarp files, a string of up to 29
-  characters.
+  Set an encryption key for Transwarp files, a string of up to 29 characters.
+
+=== BASIC (on its own, not with an image)
+
+*--basic list prog.prg [version]*::
+  Listing of a BASIC program.
+
+*--basic crunch prog.bas out.prg [load address hex] [version]*::
+  Listing back to a program.
+
+*--basic versions*::
+  The known BASIC versions.
+
+=== FAT images of SD cards and USB sticks (on their own)
+
+*--sd-new image size [label]*::
+  New image, size e.g. 64M, 2G (up to 32G).
+
+*--sd-info image / --sd-dir image [folder]*::
+
+*--sd-put image [--to folder] file|folder...*::
+
+*--sd-get image [--to folder] [--clean [--yes] [--force]] path...*::
+
+*--sd-del image path... / --sd-mkdir image folder...*::
+
+*--sd-mount image [X:] / --sd-unmount X:*::
+  (Windows, OSFMount)
+
+*--sd-list / --sd-read drive image / --sd-write image drive [--yes]*::
+  Real cards and sticks (removable only).
 
 === Miscellaneous
 
@@ -174,60 +300,25 @@ D64, D71 or D81 format
   Be quiet.
 
 *-U mapping*::
-  Print PETSCII as Unicode (requires Unicode 13.0 font, e.g.
-  UNSCII). Use mapping 0 for ASCII output, 1 for upper case, 2 for
-  lower case, default is 0.
+  Print PETSCII as Unicode (requires Unicode 13.0 font, e.g. UNSCII). Use mapping 0 for ASCII output, 1 for upper case, 2 for lower case, default is 0.
 
 *-R level*::
-  Try to restore deleted and formatted files.
-  level 0: Only restore dir entries without touching any t/s links.
-  level 1: Fix dir entries for files with valid t/s chains.
-  level 2: Also add wild sector chains with valid t/s chains.
-  level 3: Also fix dir entries with invalid t/s chains.
-  level 4: Also add and fix wild invalid t/s chains.
-  level 5: Also add reasonable wild single blocks.
+  Try to restore deleted and formatted files. level 0: Only restore dir entries without touching any t/s links. level 1: Fix dir entries for files with valid t/s chains. level 2: Also add wild sector chains with valid t/s chains. level 3: Also fix dir entries with invalid t/s chains. level 4: Also add and fix wild invalid t/s chains. level 5: Also add reasonable wild single blocks.
 
 *-a*::
-  Print command line options that would create the same directory as
-  the one in the given image (for directory art import).
+  Print command line options that would create the same directory as the one in the given image (for directory art import).
 
-== Exit status
+== Settings
 
-*0*::
-  Success.
+Defaults can be kept in *cit.ini*: next to the program, in
+%APPDATA%\cit (Windows) or in ~/.config/cit (Linux, macOS), or given with
+*--config*. The command line always wins.
 
-*-1*::
-  Failure.
+== See also
 
-== Resources
+Project page: https://github.com/MacGyver4B/CIT
 
-Project web site: https://bitbucket.org/PTV_Claus/cit/src
+== Authors
 
-== Bug Reports
-
-Please report bugs to:
-https://bitbucket.org/PTV_Claus/cit/issues/new
-
-== License
-
-Copyright (C) 2008-2024 {author}. +
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
-BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
-ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+CIT by MacGyver4B, written with the help of an AI (Claude).
+Based on cc1541 by JackAsser, Krill, Claus and Björn Esser.

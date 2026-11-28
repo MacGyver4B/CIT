@@ -1,19 +1,39 @@
 # CIT - Commodore Image Tools #
 
-CIT (program name `cit`) is going to be a tool for Commodore disk images of the IEEE drives
-as well: D64 (2031/4040), D67 (2040), D80 (8050), D82 (8250/SFD-1001)
-and D60/D90 (D9060/D9090 hard disks), with folder <-> image conversion
-using x00 (P00/S00/U00/R00) files.
+CIT (program name `cit`) creates, looks into, converts and repairs
+Commodore disk images: D64 (1541, 2031/4040), D71 (1571), D81 (1581),
+D80 (8050), D82 (8250/SFD-1001) and the hard disks D9060/D9090 (D90).
+The aim is one tool for all Dxx images, with the PET/CBM drives first.
+
+* **In the browser**, without installing anything:
+  <https://macgyver4b.github.io/CIT/> (all of it runs in the browser,
+  no file leaves the computer)
+* **Windows**: `cit.exe` from
+  [Releases](https://github.com/MacGyver4B/CIT/releases/latest),
+  a command line program without installation; `cit -h` lists all options
+* **Linux, macOS**: `make`, see "Building" below
+
+What it does, in short: write and extract files (also as BASIC listings,
+text and CSV, and back), copy images into other formats and into folders
+of P00/S00/U00/R00 files, REL files in every format, check, compare and
+repair images, delete and reorder directory entries, checksums of any
+file (also ROM dumps), a BASIC tokenizer, and images of SD cards and USB
+sticks. Every function is described below.
 
 It is based on cc1541 by JackAsser, Krill, Claus and Björn Esser
 (MIT license). The original Bitbucket repository of cc1541 is no longer
 available; version 4.2 is preserved here unchanged as the first commit
-(branch `cc1541-4.2`). The original README follows below.
+(branch `cc1541-4.2`). The original README of cc1541 follows at the end,
+`doc/index.html` is the original HTML documentation of cc1541; both
+describe cc1541, not CIT.
 
-Builds: GitHub Actions workflow "build" (started by hand) produces
-Windows, Linux and macOS binaries; locally `make` and `make check`.
-Visual Studio users can create a project from the sources; project files
-are not kept in the repository.
+The code was written with the help of an AI (Claude).
+
+**Building**: `make` and `make check` (Linux, macOS, MinGW); the GitHub
+Actions workflow "build" (started by hand) builds and tests Windows,
+Linux and macOS binaries. Visual Studio users can create a project from
+the sources; project files are not kept in the repository. Planned
+formats and functions: see "Planned".
 
 ## What CIT adds to cc1541 ##
 
@@ -166,7 +186,12 @@ nothing gets mixed up.
   the name, e.g. `[blre4]`. The listing must give the same bytes back,
   else the file stays a PRG with a warning. A SYS line with machine code
   behind it stays a PRG ("SYS line followed by ... bytes of machine
-  code"); machine code inside REM lines is kept as `{$xx}`.
+  code"); machine code inside REM lines is kept as `{$xx}`. Lines are
+  found as the ROM finds them when it links a program anew (LOAD, RUN):
+  a line ends at its 0 byte, so a program with a few wrong line links is
+  listed; it stays a PRG, as the listing would not give the same bytes.
+* DEL entries that start on the directory track (separator lines of
+  directory art) are no files and are skipped by `-X` and `-XA`.
 * SEQ: from 90 % text bytes it is text, from 75 % text with a note, below
   that it stays `.seq` (`seq.text`, `seq.mixed` in `cit.ini`). Control
   codes (colours, cursor) do not count as text. `--seq ascii|utf8|raw`
@@ -191,21 +216,33 @@ table saved from Excel or Access becomes a REL file; a line of nothing
 but separators, as Excel writes it, is an unused record. Characters that
 PETSCII does not have (umlauts) are refused with their line.
 
-### Directory order (`--dirpos name n`) ###
+### Directory order (`--dirmove`, `--dirpos`) ###
 
-Swaps the directory entry of a file with entry n; the blocks stay where
-they are. n = 1 makes it the `*` file. Works on new and existing images;
-for new files with `auto`, n = 1 also places the file next to the
-directory track.
+Two ways to change the order of the directory; the blocks of the files
+stay where they are, only the entries change places.
+
+* `--dirmove n m` - moves entry n to position m, the entries in between
+  move up or down by one. n and m are the numbers of the entries as
+  `--json`, `--check` and the browser version count them, so it works
+  for several entries of the same name too (separator lines). Several
+  are done in the order given, each on the directory as the one before
+  left it; if one fails, nothing is written. Only occupied slots change
+  places, empty ones stay where they are. Works on the entries the image
+  has before the call. In the browser: drag a row onto another row.
+* `--dirpos name n` - swaps the entry of the file name with entry n. It
+  also works for a file written in the same call, and that is what it is
+  for: n = 1 makes it the `*` file (`LOAD"*",8`), and with `--alloc auto`
+  its blocks also go next to the directory track, so it loads fastest.
+
+```
+cit --dirmove 7 1 disk.d64                       entry 7 to the top
+cit --dirmove 12 3 --dirmove 13 4 disk.d64       two entries after entry 2
+cit -n game --alloc auto -w intro.prg -w game.prg --dirpos intro.prg 1 new.d64
+```
 
 Also changed from cc1541: `-V` accepts several entries for the same blocks
 (the start block was overwritten while marking the chain), and the filename
 hash check for Krill's loader only runs on D41 images.
-
-`--dirmove n m` moves entry n (the number of `--json`) to position m, the
-entries in between move up or down by one; several are done in the order
-given. Only occupied slots change places, so the directory keeps its
-blocks.
 
 ### REL files ###
 
@@ -247,8 +284,9 @@ Layout:
 
 ### Looking into images ###
 
-These only read the image (`--poke` changes it); without anything else to
-do, cit stops after them.
+These only read the image, except `--poke`, `--delete`, `--delete-entry`
+and `--repair`, which change it; without anything else to do, cit stops
+after them.
 
 * `--sums` - size and checksums of every file in directory order (REL:
   the data), entries without blocks, links and broken chains marked; PRG
@@ -313,7 +351,8 @@ Versions: `1p` (PET BASIC 1), `2` (C64, VIC-20, PET), `40` (PET BASIC 4),
 dplot, chplot, chrori, chrsiz, lintyp, cscr, display, idplot, iplot,
 cursor, mode, hcopy, tstp, tstb, icrcl, arcus, font, gfxbasic, caps,
 drive). Without a version `list` takes the one that fits the load address
-and knows every token. Checked against petcat with thousands of random
+and knows every token; wrong line links do not matter, as with the ROM
+(see `-XA`). Checked against petcat with thousands of random
 programs: the same bytes, the same listing. Differences on purpose: bytes
 outside strings that would turn into a keyword when read back, and spaces
 at the end of a line, are written as `{$xx}`, so nothing gets lost;
@@ -395,23 +434,32 @@ switch off "read-only", or the changes only stay in its cache.
 
 ### In the browser (`make web`) ###
 
-`make web` builds `web/cit.html`: one HTML file with cit inside as
-WebAssembly (about 330 KB). Open it in a browser, also offline from the
-disk; nothing is installed and no file leaves the computer. Images and
-files are dropped onto the page, live in memory and are downloaded again.
-Buttons for the usual things (directory, `-XA`, `-X`, check, checksums,
-validate), and a command line for every other option of cit. Every entry
-has Extract, View and a tick box; an entry dragged onto another image in
-the file list is copied there (with all ticked ones, if it is ticked).
-Dragged onto another row of the same image it moves there in the
-directory (`--dirmove`). Dragged onto the trash it is deleted (`--delete-entry`); the trash keeps
-it with its contents, "Restore" writes it back into its image, or it is
-dragged onto any image. A restored file gets new blocks and the first free
-directory slot. Questions are asked in the page itself (no browser pop-ups,
-which some previews block). Validate only checks; if only the BAM is wrong it offers
-`--repair`. "Help" opens a
-page with examples for the command line (a click puts one into it) and
-the full option list.
+`make web` builds `web/cit.html`: one HTML file of about 380 KB with cit
+inside as WebAssembly. Open it in a browser, also offline from the disk;
+nothing is installed and no file leaves the computer. Images and files
+are dropped onto the page, live in memory and are downloaded again.
+
+* Buttons for the usual things: extract all (`-XA`, `-X`), check,
+  checksums, validate, add files; "New image..." makes an empty image
+* Validate only checks; if only the BAM is wrong it offers `--repair`
+* every entry has Extract, View and a tick box. View shows BASIC as
+  listing (a program with a SYS line also with a hex dump of the machine
+  code behind it, at its memory addresses), SEQ as text, REL as CSV,
+  anything else as hex dump
+* drag an entry onto another image in the file list: copied there (with
+  all ticked ones, if it is ticked)
+* drag it onto another row of the same image: moved there in the
+  directory (`--dirmove`), a line shows where
+* drag it onto the trash: deleted (`--delete-entry`). The trash keeps it
+  with its contents; "Restore" writes it back into its image, or it is
+  dragged onto any image. A restored file gets new blocks and the first
+  free directory slot
+* a command line for every other option of cit; every action of the page
+  shows the cit command it runs, so the same works on the command line
+* "Help" opens a page with examples for the command line (a click puts
+  one into it) and the full option list
+* questions are asked in the page itself, not with browser pop-ups,
+  which some previews block
 
 Online: <https://macgyver4b.github.io/CIT/> (GitHub Pages from the branch
 `gh-pages`, which holds only `index.html`, a copy of `web/cit.html`; it is
@@ -456,6 +504,11 @@ Unknown keys are reported with their line. CIT does not remember paths by
 itself: the same command gives the same result everywhere.
 
 ### Tests ###
+
+The "build" workflow runs `make check` on Linux and macOS, `make compare`
+and the sanitizer build on Linux, and the cc1541 tests (`test_cit`) with
+the Windows program under Wine.
+
 
 * `make check` - the cc1541 tests plus `tests/formats.sh`: round trip of
   every format and strategy (write, `-V`, `-X`, compare), disk id rule,
