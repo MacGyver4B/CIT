@@ -413,6 +413,10 @@ which some previews block). Validate only checks; if only the BAM is wrong it of
 page with examples for the command line (a click puts one into it) and
 the full option list.
 
+Online: <https://macgyver4b.github.io/CIT/> (GitHub Pages from the branch
+`gh-pages`, which holds only `index.html`, a copy of `web/cit.html`; it is
+updated by hand, not with every push to `main`).
+
 It is the same C code as the command line program. Not in the browser, on
 purpose: SD cards and USB sticks, OSFMount, `--sd-get --clean`; FAT
 images are limited to 256 MB there.
