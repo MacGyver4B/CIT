@@ -74,6 +74,7 @@
 #define FILETYPEPRG            2
 #define FILETYPEUSR            3
 #define FILETYPEREL            4
+#define FILETYPECBM            5   /* 1581 partition */
 #define FILETYPETRANSWARPMASK  0x100
 #define FILETRACKOFFSET        3
 #define FILESECTOROFFSET       4
@@ -410,6 +411,7 @@ bool tool_poke(image_type type, unsigned char *image, const char *arg);
 int tool_diff(image_type type, const unsigned char *image, const char *other_path);
 int tool_check(image_type type, const unsigned char *image);
 int tool_repair(image_type type, unsigned char *image);
+bool tool_rename(image_type type, unsigned char *image, int number, const char *newname);
 int tool_delete(image_type type, unsigned char *image, char **patterns, int num_patterns, const int *numbers, int num_numbers);
 void tool_json(image_type type, const unsigned char *image);
 
@@ -430,6 +432,7 @@ typedef struct {
     int start_track;
     int start_sector;
     bool broken;                /* ENTRY_FILE whose block chain is broken (no data) */
+    bool partition;             /* a 1581 partition (ENTRY_DUMMY): a range of blocks, not copied */
     unsigned char *data;
     int size;
 } source_file;

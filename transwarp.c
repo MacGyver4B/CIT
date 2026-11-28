@@ -164,7 +164,7 @@ count_hashes(image_type type, const unsigned char* image, unsigned int hash, boo
         int dirblock = linear_sector(type, dt, ds) * BLOCKSIZE + offset;
         int filetype = image[dirblock + FILETYPEOFFSET];
 
-        if (filetype != FILETYPEDEL) {
+        if ((filetype & 7) != FILETYPEDEL) {      /* not deleted, no DEL entry */
             unsigned char *filename = (unsigned char *) image + dirblock + FILENAMEOFFSET;
             if (hash == filenamehash(filename)) {
                 ++num;
@@ -201,7 +201,10 @@ check_hashes(image_type type, const unsigned char* image)
         int dirblock = linear_sector(type, dt, ds) * BLOCKSIZE + offset;
         int filetype = image[dirblock + FILETYPEOFFSET];
 
-        if (filetype != FILETYPEDEL) {
+        /* DEL entries (separator lines) cannot be loaded, the loader never
+           looks for them; cc1541 compared the whole type byte and so only
+           left out deleted entries */
+        if ((filetype & 7) != FILETYPEDEL) {
             unsigned char *filename = (unsigned char *) image + dirblock + FILENAMEOFFSET;
             if (count_hashes(type, image, filenamehash(filename), false /* print */) > 1) {
                 collision = 1;

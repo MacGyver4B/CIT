@@ -32,6 +32,11 @@
   td.sel, th.sel { width:1%; padding-right:2px; }
   tr.dropbefore td { box-shadow:inset 0 3px 0 var(--accent); }
   tr.dropafter td { box-shadow:inset 0 -3px 0 var(--accent); }
+  td.petscii input { font:inherit; width:16ch; padding:0 2px; }
+  tr.cur td { outline:1px solid var(--accent); outline-offset:-1px; }
+  #bammap { font:13px/1.15 ui-monospace, monospace; white-space:pre; }
+  #bammap .hl { background:var(--accent); color:#fff; }
+  #bammap .st { text-decoration:underline; }
   tr.checked td { background:color-mix(in srgb, var(--accent) 12%, transparent); }
   #trash { margin-top:6px; padding:6px 8px; border-radius:6px; cursor:pointer; display:flex; gap:6px; border:1px dashed transparent; }
   #trash:hover { background:var(--bg); }
@@ -114,6 +119,8 @@
       <button data-cmd="--check {img}">Check</button>
       <button data-cmd="--sums {img}">Checksums</button>
       <button id="validate">Validate</button>
+      <button id="separator" title="Add a separator line (16 x $C0, DEL, 0 blocks), then drag it to its place">Separator</button>
+      <button id="blockmap" title="Which blocks belong to which file; click a row to mark its blocks">Block map</button>
       <button id="add">Add files…</button>
     </div>
     <div class="scroll"><div id="bulk" hidden><b id="bulkn"></b><button id="bxa">Extract (-XA)</button><button id="bx">Extract as they are (-X)</button><button id="bdel">To trash</button><span class="muted">or drag one of them onto another image or the trash</span></div>
@@ -400,6 +407,8 @@ function refreshFiles() {
 async function showImage(name) {
   $("title").textContent = name; $("actions").hidden = false; $("hint").hidden = true;
   $("drop2").classList.remove("off");
+  if (name !== shownImage) currentEntry = null;
+  if (document.getElementById("bammap") && !$("view").hidden) showBlockMap(name);   /* keep the open block map current */
   const r = await cit(["--json", name]);
   const t = $("dir"); t.innerHTML = "";
   let j; try { j = JSON.parse(r.out); } catch (e) { t.innerHTML = "<tr><td>Not readable as an image</td></tr>"; return; }
@@ -424,6 +433,17 @@ async function showImage(name) {
     tdc.appendChild(cb); tr.appendChild(tdc);
     const cells = [e.number, '"' + displayName(e) + '"', (e.closed === false ? "*" : "") + e.type + (e.locked ? "<" : ""), e.blocks_shown, e.bytes ?? "", e.crc32 ?? ""];
     cells.forEach((c, i) => { const td = document.createElement("td"); td.textContent = c; if (i === 3 || i === 4) td.className = "num"; if (i === 1) td.className = "petscii"; tr.appendChild(td); });
+    const nameCell = tr.children[2];
+    nameCell.title = "Double click to rename";
+    nameCell.addEventListener("dblclick", () => editName(name, e, tr, nameCell));
+    tr.addEventListener("click", ev => {
+      if (ev.target.closest("button, input")) return;
+      currentEntry = e;
+      for (const x of t.querySelectorAll("tr.cur")) x.classList.remove("cur");
+      tr.classList.add("cur");
+      markBlocks();
+    });
+    if (currentEntry && currentEntry.number === e.number && currentEntry.name_hex === e.name_hex) tr.classList.add("cur");
     if (e.kind === "file" && !e.broken) {
       const td = document.createElement("td"); td.className = "btn";
       for (const [label, fn] of [["Extract", () => extractEntry(name, e)], ["View", () => viewEntry(name, e)]]) {
@@ -504,6 +524,98 @@ async function extractAside(img, e, converted) {
 }
 
 let checked = new Set(), shownEntries = [], shownImage = null, nextChecked = null;
+
+/* text to PETSCII bytes: the characters of the lowercase set (as shown),
+   {$xx} for any byte; null if a character has no PETSCII byte */
+const U2P = (() => {
+  const m = new Map();
+  const order = [];
+  for (let b = 0x20; b <= 0x5f; b++) order.push(b);
+  for (let b = 0xc0; b <= 0xdf; b++) order.push(b);
+  for (let b = 0xa0; b <= 0xbf; b++) order.push(b);
+  for (let b = 0x60; b <= 0x7f; b++) order.push(b);
+  for (const b of order) if (P2U[b] && !m.has(P2U[b])) m.set(P2U[b], b);
+  return m;
+})();
+function textToPetscii(text) {
+  const out = [];
+  for (let i = 0; i < text.length; ) {
+    const m = /^\{\$([0-9a-fA-F]{2})\}/.exec(text.slice(i));
+    if (m) { out.push(parseInt(m[1], 16)); i += m[0].length; continue; }
+    const b = U2P.get(text.charCodeAt(i));
+    if (b === undefined) return { bad: text[i] };
+    out.push(b); i++;
+  }
+  return { bytes: out };
+}
+/* rename in the table: the name cell becomes a text field */
+function editName(img, e, tr, cell) {
+  if (cell.querySelector("input")) return;
+  const inp = document.createElement("input");
+  inp.value = displayName(e);
+  inp.maxLength = 64;
+  cell.textContent = ""; cell.appendChild(inp);
+  tr.draggable = false;
+  inp.focus(); inp.select();
+  let done = false;
+  const back = () => { if (!done) { done = true; showImage(img); } };
+  inp.addEventListener("keydown", async ev => {
+    if (ev.key === "Escape") { back(); return; }
+    if (ev.key !== "Enter") return;
+    const p = textToPetscii(inp.value);
+    if (p.bad) { log('"' + p.bad + '" is no PETSCII character; write it as {$xx}\n', "err"); return; }
+    if (!p.bytes.length || p.bytes.length > 16) { log("A name has 1 to 16 characters.\n", "err"); return; }
+    done = true;
+    await run(["--rename", String(e.number), p.bytes.map(b => "#" + b.toString(16).padStart(2, "0")).join(""), img]);
+  });
+  inp.addEventListener("blur", () => setTimeout(back, 150));
+}
+
+/* the block map of cit -v: one line per track, a letter per file;
+   the blocks of the chosen entry are marked */
+let currentEntry = null, mapLetters = null;
+async function showBlockMap(img) {
+  const r = await cit(["-v", img]);
+  const lines = r.out.split("\n");
+  const from = lines.findIndex(l => /^Block allocation/.test(l));
+  if (from < 0) { log("No block map for this image.\n", "err"); return; }
+  const rows = [];
+  mapLetters = new Map();
+  for (const l of lines.slice(from + 1)) {
+    const m = /^\s*(\d+): (.*)$/.exec(l);
+    if (!m) break;
+    const cells = [];
+    let rest = m[2], i = 0;
+    while (i < rest.length && rest[i] !== " ") {
+      if (rest.startsWith("\x1b[7m", i)) { cells.push({ c: rest[i + 4], start: true }); i += 8; }
+      else { cells.push({ c: rest[i] }); i++; }
+    }
+    for (const g of rest.slice(i).matchAll(/(?:\x1b\[7m)?(.)(?:\x1b\[m)?: "([^"]*)"/g)) mapLetters.set(g[2], g[1]);
+    rows.push({ track: m[1], cells });
+  }
+  const pre = document.createElement("div"); pre.id = "bammap";
+  for (const row of rows) {
+    const line = document.createElement("div");
+    line.append(row.track.padStart(3, " ") + " ");
+    for (const c of row.cells) {
+      const sp = document.createElement("span"); sp.textContent = c.c; sp.dataset.c = c.c;
+      if (c.start) sp.className = "st";
+      line.appendChild(sp);
+    }
+    pre.appendChild(line);
+  }
+  viewFile = null;
+  $("vtitle").textContent = "Block map of " + img + "  (. free, # used without a file, a letter per file, underlined: first block; click a row to mark its blocks)";
+  $("vtext").textContent = ""; $("vtext").appendChild(pre);
+  $("view").hidden = false;
+  markBlocks();
+}
+function markBlocks() {
+  const map = document.getElementById("bammap");
+  if (!map || !mapLetters) return;
+  const letter = currentEntry ? mapLetters.get(currentEntry.name) : null;
+  for (const sp of map.querySelectorAll("span")) sp.classList.toggle("hl", !!letter && sp.dataset.c === letter);
+}
 function clearDropMarks() { for (const x of document.querySelectorAll("tr.dropbefore, tr.dropafter")) x.classList.remove("dropbefore", "dropafter"); }
 /* moves entries (in their order) before or after the target entry: the new
    order as a series of --dirmove n m in one call */
@@ -824,6 +936,8 @@ $("dl").onclick = () => selected && download(selected);
 $("add").onclick = () => $("pick2").click();
 $("help").onclick = openHelp;
 $("validate").onclick = () => selected && validateImage(selected);
+$("separator").onclick = () => selected && run(["-f", "#c0".repeat(16), "-T", "DEL", "-N", "-L", selected]);
+$("blockmap").onclick = () => selected && showBlockMap(selected);
 
 $("bxa").onclick = () => selected && extractEntries(selected, checkedEntries(), true);
 $("bx").onclick = () => selected && extractEntries(selected, checkedEntries(), false);
@@ -884,6 +998,7 @@ Wildcards <code>*</code> and <code>?</code> are for cit, as on the PC.</li>
 <li>The image always comes last. Without an image or another task cit shows the full help.</li>
 <li>A file is copied into another image by dragging its row onto that image in the list on the left;
 if the row is ticked, all ticked files go. Ticked rows can also be extracted together.</li>
+<li>Double click on a name to rename it; "Block map" shows which blocks belong to which file, a click on a row marks them.</li>
 <li>Order: drag a row (or the ticked ones) onto another row of the same image; the line shows
 whether they go before or after it (<code>--dirmove</code>).</li>
 <li>Deleting: drag rows onto the 🗑 Trash on the left (or "To trash" for the ticked ones). The trash keeps them;
@@ -920,6 +1035,8 @@ FAT images are limited to 256 MB here.</li>
 <tr><td><code class="ex">--delete game.prg disk.d64</code></td><td>Delete files as the drive does (wildcards); <code>-R 1</code> can often bring them back</td></tr>
 <tr><td><code class="ex">--delete-entry 3 disk.d64</code></td><td>Delete entry number 3 (as in the table), e.g. one of several equal names</td></tr>
 <tr><td><code class="ex">--alloc dos -w game.prg disk.d64</code></td><td>Block allocation: <code>cc1541</code>, <code>dos</code> or <code>auto</code></td></tr>
+<tr><td><code class="ex">--rename 3 "new name" disk.d64</code></td><td>New name for entry 3; equal names only for DEL entries</td></tr>
+<tr><td><code class="ex">-f #c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0 -T DEL -N -L disk.d64</code></td><td>A separator line (what the Separator button does)</td></tr>
 <tr><td><code class="ex">--dirmove 5 1 disk.d64</code></td><td>Move entry 5 to the top, the others move down</td></tr>
 <tr><td><code class="ex">--dirpos game.prg 1 disk.d64</code></td><td>Move a directory entry to position 1</td></tr>
 </table>

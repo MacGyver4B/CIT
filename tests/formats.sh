@@ -280,6 +280,26 @@ tools_test() {
     if [ "$("$CIT" --json mv.d64 | grep -o '"name": "m[0-9].prg"' | tr -d '\n')" = '"name": "m3.prg""name": "m1.prg""name": "m2.prg"' ]; then ok; else bad "--dirmove order"; fi
     "$CIT" -q --dirmove 1 3 mv.d64
     if cmp -s mv.d64 mv0.d64; then ok; else bad "--dirmove there and back"; fi
+    # -L: a closed entry points to the header (VALIDATE of the drive stops
+    # at 0/0); --check reports 0/0, --repair bends it, -V goes on
+    "$CIT" -q -f "#c0#c0" -T DEL -L lh.d64 && "$CIT" -q -f "#c0#c0" -T DEL -N -L lh.d64
+    if [ "$("$CIT" --block 18/1 lh.d64 | sed -n 2p | cut -c14-18)" = "12 00" ] && "$CIT" --check lh.d64 > /dev/null; then ok; else bad "-L points to the header"; fi
+    "$CIT" -q --poke 18/1:3=0,0 lh.d64; "$CIT" --check lh.d64 > out; c=$?
+    "$CIT" -V lh.d64 > /dev/null 2> err; v=$?
+    if [ $c -eq 1 ] && grep -q "points to 0/0" out && [ $v -eq 0 ] && grep -q "points to 0/0" err; then ok; else bad "--check/-V of an entry at 0/0"; fi
+    "$CIT" -q --repair lh.d64 > /dev/null
+    if "$CIT" --check lh.d64 > /dev/null && [ "$("$CIT" --block 18/1 lh.d64 | sed -n 2p | cut -c14-18)" = "12 00" ]; then ok; else bad "--repair of an entry at 0/0"; fi
+    # --rename: equal names only for DEL entries; the hash check leaves DEL out
+    printf 'a' > ra.prg; printf 'b' > rb.prg; "$CIT" -q -w ra.prg -w rb.prg lh.d64
+    if "$CIT" -q --rename 4 ra.prg lh.d64 > /dev/null 2>&1; then bad "--rename to a name in use"; else ok; fi
+    if "$CIT" -q --rename 2 "#c0#c0" lh.d64 > /dev/null 2>&1 && "$CIT" -q --rename 4 "neu#a0name" lh.d64 > /dev/null 2>&1 \
+       && "$CIT" --json lh.d64 | grep -q '"name_hex": "4e4555a04e414d45'; then ok; else bad "--rename"; fi
+    # a 1581 partition (3 tracks from 1/0): a reserved range of blocks
+    "$CIT" -q -f part -T 133 -L p.d81 && "$CIT" -q --poke 40/3:3=1,0 --poke 40/3:30=120,0 p.d81
+    "$CIT" --check p.d81 > out; c=$?
+    "$CIT" -q --repair p.d81 > /dev/null
+    if [ $c -eq 1 ] && grep -q "1/0 to 3/39 (120)" out && "$CIT" -V p.d81 > /dev/null 2>&1 \
+       && "$CIT" --json p.d81 | grep -q '"kind": "partition"' && [ "$("$CIT" --json p.d81 | grep -o '"blocks_free": [0-9]*')" = '"blocks_free": 3040' ]; then ok; else bad "1581 partition"; fi
     # a separator line pointing into the directory is a note, not a problem
     "$CIT" -q -f "#c0#c0#c0" -T DEL -L sep.d64 && "$CIT" -q --poke 18/1:3=18,0 sep.d64
     "$CIT" --check sep.d64 > out 2>&1

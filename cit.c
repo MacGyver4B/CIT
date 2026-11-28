@@ -102,6 +102,9 @@ usage(void)
     printf("              %%APPDATA%%\\cit, ~/.config/cit): basic.tokens, osfmount,\n");
     printf("              sd.letter, alloc.*, disk.name, text.*, csv.sep, seq.*,\n");
     printf("              rel.00; the command line wins.\n");
+    printf("--rename n name  New name for entry n (number as in --json); #xx for\n");
+    printf("              any PETSCII byte, as with -f. Done first, before --dirmove\n");
+    printf("              and --delete, so n is the number of the image as it was.\n");
     printf("--dirmove n m Move entry n to position m, the entries in between move\n");
     printf("              up or down; several are done in the order given, each on\n");
     printf("              the directory as the one before left it.\n");
@@ -139,8 +142,10 @@ usage(void)
     printf("-O            Set open flag for next file.\n");
     printf("-B numblocks  Write the given value as file size in blocks to the directory for\n");
     printf("              the next file. Not applicable for Transwarp files.\n");
-    printf("-L            Add dir entry without writing file (track and sector will be 0),\n");
-    printf("              requires a filename given with -f.\n");
+    printf("-L            Add dir entry without writing file, requires a filename given\n");
+    printf("              with -f. A closed entry points to the header (a VALIDATE of\n");
+    printf("              the drive stops at 0/0), an open one (-O) to 0/0. Separator\n");
+    printf("              line: -f with the name, -T DEL -L (-N for another one).\n");
     printf("-l filename   Write loop file (an additional dir entry) to existing file to\n");
     printf("              disk. Wildcards * and ? are supported. Set filename with -f.\n");
     printf("-N            Force creation of a new directory entry, even if a file with the\n");
@@ -1072,8 +1077,17 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
             if (file->nrSectorsShown == -1) {
                 file->nrSectorsShown = file->nrSectors;
             }
-            file->track = 0;
-            file->sector = 0;
+            /* a closed entry points to the header: the VALIDATE of the
+               drive follows every closed entry and stops at 0/0 with 66
+               ILLEGAL TRACK OR SECTOR; from the header the chain runs
+               only through BAM and directory (cc1541 wrote 0/0) */
+            if (file->filetype & 0x80) {
+                file->track = dirtrack(type);
+                file->sector = header_sector(type);
+            } else {
+                file->track = 0;
+                file->sector = 0;
+            }
             int entryOffset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
             image[entryOffset + FILETRACKOFFSET] = file->track;
             image[entryOffset + FILESECTOROFFSET] = file->sector;
@@ -1851,6 +1865,9 @@ main(int argc, char* argv[])
     int num_deletions = 0;
     int delete_numbers[MAXNUMFILES];  /* --delete-entry */
     int num_delete_numbers = 0;
+    int rename_numbers[MAXNUMFILES];  /* --rename */
+    char *rename_names[MAXNUMFILES];
+    int num_renames = 0;
     int dirmoves[MAXNUMFILES][2];     /* --dirmove */
     int num_dirmoves = 0;
     bool do_json = false;             /* --json */
@@ -2190,6 +2207,18 @@ main(int argc, char* argv[])
                 return -1;
             }
             deletions[num_deletions++] = argv[++j];
+            modified = 1;
+        } else if (strcmp(argv[j], "--rename") == 0) {
+            char *end;
+            long n = (argc >= j + 3) ? strtol(argv[j + 1], &end, 10) : 0;
+            if (argc < j + 3 || *end != 0 || n < 1 || num_renames >= MAXNUMFILES) {
+                fprintf(stderr, "ERROR: Error parsing arguments for --rename\n");
+                return -1;
+            }
+            rename_numbers[num_renames] = (int)n;
+            rename_names[num_renames] = argv[j + 2];
+            num_renames++;
+            j += 2;
             modified = 1;
         } else if (strcmp(argv[j], "--dirmove") == 0) {
             char *end1, *end2;
@@ -2720,6 +2749,12 @@ main(int argc, char* argv[])
         }
         if (dovalidate) {
             validate(type, image);
+        }
+        for (int k = 0; k < num_renames; k++) {
+            if (!tool_rename(type, image, rename_numbers[k], rename_names[k])) {
+                free(image);
+                return -1;
+            }
         }
         for (int k = 0; k < num_dirmoves; k++) {
             if (!move_dir_entry(type, image, dirmoves[k][0], dirmoves[k][1])) {

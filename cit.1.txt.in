@@ -102,6 +102,9 @@ images, GEOS files, used blocks of no file, error tables.
 *--config file*::
   Settings file instead of cit.ini (next to the program, or %APPDATA%\cit, ~/.config/cit): basic.tokens, osfmount, sd.letter, alloc.\*, disk.name, text.\*, csv.sep, seq.\*, rel.00; the command line wins.
 
+*--rename n name*::
+  New name for entry n (number as in --json); #xx for any PETSCII byte, as with -f. Done first, before --dirmove and --delete, so n is the number of the image as it was.
+
 *--dirmove n m*::
   Move entry n to position m, the entries in between move up or down; several are done in the order given, each on the directory as the one before left it.
 
@@ -165,7 +168,7 @@ a new one.
   Write the given value as file size in blocks to the directory for the next file. Not applicable for Transwarp files.
 
 *-L*::
-  Add dir entry without writing file (track and sector will be 0), requires a filename given with -f.
+  Add dir entry without writing file, requires a filename given with -f. A closed entry points to the header (a VALIDATE of the drive stops at 0/0), an open one (-O) to 0/0. Separator line: -f with the name, -T DEL -L (-N for another one).
 
 *-l filename*::
   Write loop file (an additional dir entry) to existing file to disk. Wildcards \* and ? are supported. Set filename with -f.

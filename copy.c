@@ -191,6 +191,13 @@ read_source_files(image_type type, const unsigned char *image, source_file **out
         f->shown_blocks = e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8);
         f->start_track = e[FILETRACKOFFSET];
         f->start_sector = e[FILESECTOROFFSET];
+        if ((ft & 7) == FILETYPECBM && type == IMAGE_D81 && (ft & 0x80)) {
+            /* a 1581 partition: a range of blocks without a chain */
+            f->kind = ENTRY_DUMMY;
+            f->partition = true;
+            n++;
+            continue;
+        }
         if (f->start_track == 0 || !(ft & 0x80) || (ft & 7) == FILETYPEDEL) {
             /* no blocks, unclosed or DEL: the entry only */
             if (f->start_track != 0 && !(ft & 0x80)) {
@@ -271,6 +278,12 @@ add_files_from_image(image_type type, const unsigned char *image, imagefile *fil
         if (*num_files >= MAXNUMFILES) {
             fprintf(stderr, "ERROR: Too many files\n");
             exit(-1);
+        }
+        if (src[i].partition) {
+            char a[3 * FILENAMEMAXSIZE + 1];
+            petscii2ascii(src[i].name, a, FILENAMEMAXSIZE, false);
+            fprintf(stderr, "WARNING: \"%s\" is a 1581 partition and is not copied\n", a);
+            continue;
         }
         if (src[i].broken || (src[i].kind == ENTRY_LINK && src[src[i].link].broken)) {
             char a[3 * FILENAMEMAXSIZE + 1];
@@ -852,6 +865,9 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
         }
         if ((filetype & 7) == 0 && image[dirblock + FILETRACKOFFSET] == (unsigned)dirtrack(type)) {
             continue; /* a separator line pointing into the directory: no file */
+        }
+        if ((filetype & 7) == FILETYPECBM && type == IMAGE_D81) {
+            continue; /* a 1581 partition: a range of blocks, no file */
         }
         unsigned char *filename = image + dirblock + FILENAMEOFFSET;
         for (int p = 0; p < num_patterns; p++) {

@@ -1132,9 +1132,37 @@ validate(image_type type, unsigned char* image)
         for (int direntry = 0; direntry < DIRENTRIESPERBLOCK; direntry++) {
             int entryOffset = direntry * DIRENTRYSIZE;
             int filetype = image[dirblock + entryOffset + FILETYPEOFFSET] & 0xf;
+            if (filetype == FILETYPECBM && type == IMAGE_D81 && (image[dirblock + entryOffset + FILETYPEOFFSET] & 0x80)) {
+                /* 1581 partition: a range of blocks without a chain */
+                unsigned int pt = image[dirblock + entryOffset + FILETRACKOFFSET];
+                int ps = image[dirblock + entryOffset + FILESECTOROFFSET];
+                int count = image[dirblock + entryOffset + FILEBLOCKSLOOFFSET] | (image[dirblock + entryOffset + FILEBLOCKSHIOFFSET] << 8);
+                for (int k = 0; k < count; k++) {
+                    int b = (pt == (unsigned int)dirtrack(type)) ? -1 : linear_sector(type, pt, ps);
+                    if (pt == 0 || b < 0 || atab[b] == ALLOCATED) {
+                        fprintf(stderr, "ERROR: validation failed, 1581 partition overlaps another file or the system track (track %u, sector %d)\n", pt, ps);
+                        exit(-1);
+                    }
+                    atab[b] = ALLOCATED;
+                    if (++ps == num_sectors(type, pt)) {
+                        ps = 0;
+                        pt++;
+                    }
+                }
+                continue;
+            }
             if (filetype > 4) {
                 fprintf(stderr, "ERROR: validation failed, illegal file type (0x%02x) in directory\n", filetype);
                 exit(-1);
+            }
+            if ((image[dirblock + entryOffset + FILETYPEOFFSET] & 0x80) && image[dirblock + entryOffset + FILETRACKOFFSET] == 0) {
+                /* a closed entry without blocks (cc1541 -L), DEL entries
+                   included: no chain to check; the VALIDATE of the drive
+                   follows it and stops there, --repair helps */
+                char name[3 * FILENAMEMAXSIZE + 1];
+                petscii2ascii(image + dirblock + entryOffset + FILENAMEOFFSET, name, FILENAMEMAXSIZE, false);
+                fprintf(stderr, "WARNING: \"%s\" points to 0/0, a VALIDATE of the drive stops there (cit --repair points it to the header)\n", name);
+                continue;
             }
             if (filetype != 0) { /* skip deleted entries */
                 start_track = image[dirblock + entryOffset + FILETRACKOFFSET];

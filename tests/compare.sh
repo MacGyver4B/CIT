@@ -12,7 +12,9 @@
 # KEEP=1 keeps the temporary directory for a closer look.
 #
 # Intended differences have to be kept out of the cases: e.g. the default
-# disk name changed from "cc1541" to "cit", so every case sets -n.
+# disk name changed from "cc1541" to "cit", so every case sets -n; a closed
+# entry made with -L points to the header instead of 0/0, so the -L case
+# uses -O (an open entry keeps 0/0).
 
 REF=${1:-cc1541-4.2}
 NEW=$(cd "$(dirname "${2:-./cit}")" && pwd)/$(basename "${2:-./cit}")
@@ -55,7 +57,7 @@ P $N -t -u 3 -f AAA -w big.prg -f BBB -w big.prg -f CCC -w big.prg x.d64
 P $N -d 19 -f AAA -w mid.prg x.d64
 P $N -H HIDDEN#20MESSAGE -f AAA -w small.prg x.d64
 P $N -T SEQ -f AAA -w small.prg -T USR -P -f BBB -w small.prg -O -f CCC -w small.prg x.d64
-P $N -B 99 -f AAA -w small.prg -T DEL -f ---------------- -L -f LOOP -l AAA x.d64
+P $N -B 99 -f AAA -w small.prg -T DEL -O -f ---------------- -L -f LOOP -l AAA x.d64
 P $N -f AAA -w small.prg x.d64; P -N -f AAA -w mid.prg x.d64; P -o -f AAA -w mid.prg x.d64
 P $N -M 8 -f LOADERFILE1 -w small.prg -f LOADERFILE2 -w small.prg x.d64
 P $N -m -M 4 -f ABCD1 -w small.prg -f ABCD2 -w small.prg x.d64

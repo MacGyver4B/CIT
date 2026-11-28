@@ -241,9 +241,44 @@ cit --dirmove 12 3 --dirmove 13 4 disk.d64       two entries after entry 2
 cit -n game --alloc auto -w intro.prg -w game.prg --dirpos intro.prg 1 new.d64
 ```
 
+### Names and separator lines (`--rename`, `-L`) ###
+
+* `--rename n name` - gives entry n (the number of `--json`) a new name;
+  `#xx` for any PETSCII byte, as with `-f`. A name that another entry has
+  already is refused (the DOS answers 63 FILE EXISTS), unless both are
+  DEL entries: separator lines may all have the same name. Done before
+  `--dirmove` and `--delete`, so n is the number of the image as it was.
+  In the browser: double click on a name.
+* Separator lines are DEL entries without blocks: `-f` with the name,
+  `-T DEL -L` (`-N` for another one of the same name). The browser makes
+  them with "Separator": 16 x `$C0`, which is a horizontal line in the
+  graphics and the business character set of the PET as well as on the
+  C64, 0 blocks.
+* A closed entry made with `-L` points to the header of the disk (18/0,
+  40/0, 39/0, 76/20), not to 0/0 as with cc1541. The VALIDATE of the
+  drive follows the chain of every closed entry, whatever its type: from
+  the header it runs only through BAM and directory, which are in use
+  anyway; at 0/0 it stops with 66 ILLEGAL TRACK OR SECTOR (DOS 2.1 of the
+  4040 even bends the link of the BAM in memory first, and builds the new
+  BAM in place, so a SAVE after it could overwrite files). Checked in the
+  sources of the 4040, 8250 and 1581 DOS. `--check` reports closed
+  entries at 0/0 as repairable, `--repair` points them to the header,
+  `-V` warns and goes on.
+
 Also changed from cc1541: `-V` accepts several entries for the same blocks
-(the start block was overwritten while marking the chain), and the filename
-hash check for Krill's loader only runs on D41 images.
+(the start block was overwritten while marking the chain), the filename
+hash check for Krill's loader only runs on D41 images and leaves out DEL
+entries (the loader cannot load them; cc1541 only left out deleted ones).
+
+### 1581 partitions ###
+
+A partition of the 1581 (file type CBM) is a range of blocks without a
+chain: the entry holds the first block and the number of blocks, and the
+VALIDATE of the 1581 marks them one after the other. cit treats it the
+same way on the disk level: `--check`, `--repair`, `-V` and `--delete`
+take the range as used by the entry, `--json` shows it as kind
+"partition". Its contents are not looked into (no sub directories yet),
+`-X` and `--convert` leave it out with a note.
 
 ### REL files ###
 
@@ -318,8 +353,9 @@ after them.
 * `--check` - everything that is wrong, sorted: problems (broken or looping
   chains, blocks of two files, REL index, directory chain), repairable
   (BAM counters, used blocks of no file, blocks in use but free in the BAM,
-  unclosed files) and notes (directory art links, Transwarp data, block
-  counts shown, separator lines pointing into the directory). Exit code 0
+  unclosed files, closed entries at 0/0) and notes (directory art links,
+  Transwarp data, block counts shown, separator lines pointing into the
+  directory, 1581 partitions); runs of blocks are shown as ranges. Exit code 0
   clean, 1 repairable, 2 problems. `-V` still only guards against changing
   a broken image.
 * `--delete name` - deletes files as the drive does (SCRATCH, wildcards as
@@ -330,9 +366,10 @@ after them.
   number of `--json` and `--check`), for several entries of the same name.
 * `--repair` - makes the BAM anew from the files, as a VALIDATE of the
   drive does: lost blocks are freed, blocks in use marked, the counters
-  corrected. Only when `--check` finds nothing but repairable things
-  (otherwise it changes nothing and exits with 2); unclosed files are kept,
-  the drive would delete them. Can come before `-V -w ...` in one call.
+  corrected; closed entries at 0/0 are pointed to the header. Only when
+  `--check` finds nothing but repairable things (otherwise it changes
+  nothing and exits with 2); unclosed files are kept, the drive would
+  delete them. Can come before `-V -w ...` in one call.
 * `--json` - format, header, blocks free, every entry (type, flags, size,
   crc32, blocks) and free blocks per track, for scripts or a GUI
 
@@ -441,7 +478,13 @@ nothing is installed and no file leaves the computer. Images and files
 are dropped onto the page, live in memory and are downloaded again.
 
 * Buttons for the usual things: extract all (`-XA`, `-X`), check,
-  checksums, validate, add files; "New image..." makes an empty image
+  checksums, validate, add files, a separator line; "New image..." makes
+  an empty image
+* "Block map" shows the block map of `-v` (a letter per file, `.` free,
+  `#` used without a file); a click on a row marks the blocks of that
+  entry
+* double click on a name: rename it (`--rename`); characters as shown,
+  `{$xx}` for any byte
 * Validate only checks; if only the BAM is wrong it offers `--repair`
 * every entry has Extract, View and a tick box. View shows BASIC as
   listing (a program with a SYS line also with a hex dump of the machine
@@ -561,6 +604,18 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
   entry as separator.
 
 ## Version history ##
+
+Not released yet
+
+* --rename n name; equal names only for DEL entries.
+* -L: a closed entry points to the header instead of 0/0, as the VALIDATE
+  of the drives stops at 0/0; --check reports such entries, --repair
+  bends them, -V warns and goes on.
+* 1581 partitions are a reserved range of blocks for --check, --repair,
+  -V and --delete; -X and --convert leave them out.
+* The hash check for Krill's loader leaves out DEL entries.
+* --check shows runs of blocks as ranges.
+* Browser: rename by double click, a separator button, the block map.
 
 v0.1 (CIT, after the rework of cc1541 4.2, November 2026)
 

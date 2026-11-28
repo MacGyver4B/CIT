@@ -960,12 +960,105 @@ tool_repair(image_type type, unsigned char *image)
         counters += bam_track_free(type, image, t) != before;
     }
     free(owner);
-    printf("Repaired: %d block%s freed, %d block%s marked as used, %d track counter%s corrected.\n",
+    /* closed entries without blocks that point to 0/0: to the header */
+    int pointers = 0;
+    char *blockmap = calloc(image_num_blocks(type), 1);
+    if (blockmap == NULL) {
+        fprintf(stderr, "ERROR: Memory allocation error\n");
+        exit(-1);
+    }
+    int dt = dirtrack(type);
+    int ds = first_dir_sector(type);
+    int offset = 0;
+    do {
+        unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
+        if ((e[FILETYPEOFFSET] & 0x80) && e[FILETRACKOFFSET] == 0) {
+            e[FILETRACKOFFSET] = (unsigned char)dirtrack(type);
+            e[FILESECTOROFFSET] = (unsigned char)header_sector(type);
+            pointers++;
+        }
+    } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap));
+    free(blockmap);
+    printf("Repaired: %d block%s freed, %d block%s marked as used, %d track counter%s corrected",
            freed, freed == 1 ? "" : "s", allocated, allocated == 1 ? "" : "s", counters, counters == 1 ? "" : "s");
+    if (pointers) {
+        printf(", %d entr%s from 0/0 to the header", pointers, pointers == 1 ? "y" : "ies");
+    }
+    printf(".\n");
     check_quiet = true;
     c = check_core(type, image, NULL);
     check_quiet = false;
     return c;
+}
+
+/* --rename n name: the name of entry n (numbered as --json); the name as
+   with -f, #xx for any PETSCII byte, padded with $A0. A name that another
+   entry has already is refused, unless both are DEL entries (separator
+   lines of directory art). */
+bool
+tool_rename(image_type type, unsigned char *image, int number, const char *newname)
+{
+    char *blockmap = calloc(image_num_blocks(type), 1);
+    if (blockmap == NULL) {
+        fprintf(stderr, "ERROR: Memory allocation error\n");
+        exit(-1);
+    }
+    unsigned char name[FILENAMEMAXSIZE];
+    evalhexescape((unsigned char *)newname, name, FILENAMEMAXSIZE, FILENAMEEMPTYCHAR);
+    /* the type of entry number, then: an equal name is only allowed when
+       both are DEL entries (separator lines), as the DOS refuses it with
+       63 FILE EXISTS */
+    int own_type = -1;
+    int other = 0;
+    int dt = dirtrack(type);
+    int ds = first_dir_sector(type);
+    int offset = 0;
+    int n = 0;
+    do {
+        unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
+        if (e[FILETYPEOFFSET] != 0 && ++n == number) {
+            own_type = e[FILETYPEOFFSET] & 7;
+        }
+    } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap));
+    memset(blockmap, 0, image_num_blocks(type));
+    dt = dirtrack(type);
+    ds = first_dir_sector(type);
+    offset = 0;
+    n = 0;
+    do {
+        unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
+        if (e[FILETYPEOFFSET] != 0 && ++n != number && own_type >= 0
+            && memcmp(e + FILENAMEOFFSET, name, FILENAMEMAXSIZE) == 0
+            && !((e[FILETYPEOFFSET] & 7) == FILETYPEDEL && own_type == FILETYPEDEL)) {
+            other = n;
+        }
+    } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap) && !other);
+    if (other) {
+        fprintf(stderr, "ERROR: --rename: entry %d has this name already (equal names only for DEL entries)\n", other);
+        free(blockmap);
+        return false;
+    }
+    memset(blockmap, 0, image_num_blocks(type));
+    dt = dirtrack(type);
+    ds = first_dir_sector(type);
+    offset = 0;
+    n = 0;
+    do {
+        unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
+        if (e[FILETYPEOFFSET] != 0 && ++n == number) {
+            char before[3 * FILENAMEMAXSIZE + 1];
+            char after[3 * FILENAMEMAXSIZE + 1];
+            petscii2ascii(e + FILENAMEOFFSET, before, FILENAMEMAXSIZE, false);
+            memcpy(e + FILENAMEOFFSET, name, FILENAMEMAXSIZE);
+            petscii2ascii(e + FILENAMEOFFSET, after, FILENAMEMAXSIZE, false);
+            printf("Renamed \"%s\" to \"%s\"\n", before, after);
+            free(blockmap);
+            return true;
+        }
+    } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap));
+    free(blockmap);
+    fprintf(stderr, "ERROR: --rename: there is no entry %d\n", number);
+    return false;
 }
 
 /* --delete: scratches the matching entries as the drive does: file type 0,
@@ -1117,6 +1210,34 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
         int ft = e[FILETYPEOFFSET];
         int t = e[FILETRACKOFFSET];
         int s = e[FILESECTOROFFSET];
+        if ((ft & 7) == FILETYPECBM && type == IMAGE_D81 && (ft & 0x80)) {
+            /* a 1581 partition: a range of blocks without a chain, as
+               allocpart of the 1581 DOS takes it; its contents are not
+               looked into */
+            int count = e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8);
+            int ct = t;
+            int cs = s;
+            bool bad = false;
+            for (int k = 0; k < count && !bad; k++) {
+                int b = (ct == dirtrack(type)) ? -1 : linear_sector(type, ct, cs);
+                if (ct == 0 || b < 0) {
+                    np = add_finding(problems, np, "entry %d \"%s\": 1581 partition runs into %d/%d (invalid or the system track)", number, name, ct, cs);
+                    bad = true;
+                } else if (owner[b] != 0) {
+                    np = add_finding(problems, np, "entry %d \"%s\": 1581 partition and %s share block %d/%d", number, name,
+                                     owner[b] < 0 ? "the directory" : "another entry", ct, cs);
+                    bad = true;
+                } else {
+                    owner[b] = number;
+                    if (++cs == num_sectors(type, ct)) {
+                        cs = 0;
+                        ct++;
+                    }
+                }
+            }
+            nn = add_finding(notes, nn, "entry %d \"%s\": 1581 partition of %d blocks from %d/%d (reserved, its contents are not checked)", number, name, count, t, s);
+            continue;
+        }
         if ((ft & 7) > FILETYPEREL) {
             np = add_finding(problems, np, "entry %d \"%s\": illegal file type $%02x", number, name, ft);
             continue;
@@ -1127,7 +1248,17 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             continue;
         }
         if (t == 0) {
-            continue; /* no blocks: directory art */
+            /* no blocks: directory art. A closed entry must not point to
+               0/0: the VALIDATE of the drive follows the chain of every
+               closed entry, whatever its type, and stops at track 0 with
+               66 ILLEGAL TRACK OR SECTOR (DOS 2.1 even bends the BAM link
+               in memory first); pointing to the header is safe */
+            if (!(ft & 0x80)) {
+                nr = add_finding(repairable, nr, "entry %d \"%s\": unclosed file (a VALIDATE deletes it)", number, name);
+            } else {
+                nr = add_finding(repairable, nr, "entry %d \"%s\" points to 0/0: a VALIDATE of the drive stops there with 66 ILLEGAL TRACK OR SECTOR (--repair points it to the header)", number, name);
+            }
+            continue;
         }
         if (!(ft & 0x80)) {
             nr = add_finding(repairable, nr, "entry %d \"%s\": unclosed file (a VALIDATE deletes it and frees its blocks)", number, name);
@@ -1213,6 +1344,9 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
     /* BAM against the blocks in use */
     int lost = 0;
     char lost_first[16] = "";
+    int run = 0;                          /* blocks in use but free in the BAM, as ranges */
+    char run_first[16] = "";
+    char run_last[16] = "";
     for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
         int bits_free = 0;
         for (int s = 0; s < num_sectors(type, t); s++) {
@@ -1220,13 +1354,27 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             bool free_bam = is_sector_free(type, image, t, s, 0, 0);
             bits_free += free_bam ? 1 : 0;
             if (free_bam && owner[b] != 0) {
-                nr = add_finding(repairable, nr, "block %u/%d is in use but free in the BAM (data could be overwritten)", t, s);
+                if (run++ == 0) {
+                    snprintf(run_first, sizeof run_first, "%u/%d", t, s);
+                }
+                snprintf(run_last, sizeof run_last, "%u/%d", t, s);
+            } else if (run) {
+                nr = (run == 1)
+                     ? add_finding(repairable, nr, "block %s is in use but free in the BAM (data could be overwritten)", run_first)
+                     : add_finding(repairable, nr, "blocks %s to %s (%d) are in use but free in the BAM (data could be overwritten)", run_first, run_last, run);
+                run = 0;
             }
             if (!free_bam && owner[b] == 0 && !(fmt(type)->second_bam_track && (int)t == fmt(type)->second_bam_track)) {
                 if (lost++ == 0) {
                     snprintf(lost_first, sizeof lost_first, "%u/%d", t, s);
                 }
             }
+        }
+        if (t == image_num_tracks(type) && run) {
+            nr = (run == 1)
+                 ? add_finding(repairable, nr, "block %s is in use but free in the BAM (data could be overwritten)", run_first)
+                 : add_finding(repairable, nr, "blocks %s to %s (%d) are in use but free in the BAM (data could be overwritten)", run_first, run_last, run);
+            run = 0;
         }
         int counter = bam_track_free(type, image, t);
         if (counter != bits_free) {
@@ -1248,7 +1396,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
         print_findings("notes", notes, nn);
         printf("%d problem%s, %d repairable, %d note%s\n", np, np == 1 ? "" : "s", nr, nn, nn == 1 ? "" : "s");
         if (nr && !np && !transwarp) {
-            printf("cit --repair makes the BAM anew from the files.\n");
+            printf("cit --repair repairs these.\n");
         }
     }
     if (owner_out != NULL) {
@@ -1293,7 +1441,7 @@ json_hex(const unsigned char *p, int len)
 void
 tool_json(image_type type, const unsigned char *image)
 {
-    static const char *types[] = { "del", "seq", "prg", "usr", "rel", "?", "?", "?" };
+    static const char *types[] = { "del", "seq", "prg", "usr", "rel", "cbm", "?", "?" };
     static const char *kinds[] = { "file", "no blocks", "link" };
     const unsigned char *h = image + linear_sector(type, dirtrack(type), header_sector(type)) * BLOCKSIZE;
     int nb = image_num_blocks(type);
@@ -1328,7 +1476,10 @@ tool_json(image_type type, const unsigned char *image)
         json_hex(f[i].name, FILENAMEMAXSIZE);
         printf(", \"type\": \"%s\", \"closed\": %s, \"locked\": %s, \"blocks_shown\": %d, \"kind\": \"%s\"",
                types[f[i].filetype & 7], (f[i].filetype & 0x80) ? "true" : "false",
-               (f[i].filetype & 0x40) ? "true" : "false", f[i].shown_blocks, kinds[f[i].kind]);
+               (f[i].filetype & 0x40) ? "true" : "false", f[i].shown_blocks, f[i].partition ? "partition" : kinds[f[i].kind]);
+        if (f[i].partition) {
+            printf(", \"start\": \"%d/%d\"", f[i].start_track, f[i].start_sector);
+        }
         if (f[i].kind == ENTRY_LINK) {
             printf(", \"link\": %d", f[i].link + 1);
         }
