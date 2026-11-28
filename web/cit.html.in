@@ -57,6 +57,7 @@
 <header>
   <h1>CIT</h1>
   <span>Commodore Image Tools in the browser. Nothing leaves this computer.</span>
+  <button id="help" style="margin-left:auto">Help</button>
 </header>
 <main>
   <section>
@@ -452,6 +453,40 @@ async function addToImage(list) {
   refreshFiles();
   showImage(selected);
 }
+/* the help page: its own window, the examples go into the command line */
+let helpWin = null;
+async function openHelp() {
+  const ref = (await cit(["-h"])).out.replace(/^\*\*\*.*\n/gm, "").trim();
+  const t = document.createElement("div");
+  t.appendChild($("helptext").content.cloneNode(true));
+  t.querySelector("#ref").textContent = ref;
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>CIT help</title><style>
+:root { --bg:#f6f5f2; --panel:#fff; --line:#d9d6cf; --text:#22201c; --muted:#6b675f; --accent:#3a5fa8; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1d1c1a; --panel:#262522; --line:#3b3934; --text:#e8e4dc; --muted:#a19c91; --accent:#8fb0f0; } }
+body { font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); max-width:980px; margin:0 auto; padding:16px 24px 48px; }
+h1 { font-size:24px; } h2 { font-size:18px; margin-top:28px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+code, pre { font:13px/1.45 ui-monospace, monospace; }
+code { background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+code.ex { cursor:pointer; white-space:nowrap; } code.ex:hover { border-color:var(--accent); color:var(--accent); }
+table { border-collapse:collapse; width:100%; } td { padding:4px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+td:first-child { width:1%; }
+pre { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; }
+#note { position:fixed; right:16px; bottom:16px; background:var(--accent); color:#fff; padding:6px 12px; border-radius:6px; display:none; }
+</style></head><body>${t.innerHTML}<div id="note">Put into the command line</div><script>
+document.querySelectorAll("code.ex").forEach(c => c.onclick = () => {
+  if (window.opener) { window.opener.postMessage({ citCommand: c.textContent }, "*");
+    const n = document.getElementById("note"); n.style.display = "block"; setTimeout(() => n.style.display = "none", 1200); }
+});
+<\/script></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  helpWin = window.open(url, "cithelp");
+  if (!helpWin) log("The browser blocked the help window; allow pop-ups for this page.\n", "err");
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+window.addEventListener("message", e => {
+  if (!helpWin || e.source !== helpWin || !e.data || typeof e.data.citCommand !== "string") return;
+  $("cmd").value = e.data.citCommand; $("cmd").focus();
+});
 function download(name) {
   const f = FS.get(name); if (!f) return;
   const a = document.createElement("a");
@@ -474,6 +509,7 @@ for (const ev of ["dragleave", "drop"]) $("drop").addEventListener(ev, e => { e.
 $("drop").addEventListener("drop", e => addFiles(e.dataTransfer.files));
 $("dl").onclick = () => selected && download(selected);
 $("add").onclick = () => $("pick2").click();
+$("help").onclick = openHelp;
 $("pick2").onchange = e => { addToImage(e.target.files); e.target.value = ""; };
 for (const ev of ["dragenter", "dragover"]) $("drop2").addEventListener(ev, e => { e.preventDefault(); $("drop2").classList.add("over"); });
 for (const ev of ["dragleave", "drop"]) $("drop2").addEventListener(ev, e => { e.preventDefault(); $("drop2").classList.remove("over"); });
@@ -501,5 +537,94 @@ $("run").onclick = go;
 $("cmd").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
 citModule().then(() => log("CIT ready.\n"), e => log("Could not start CIT: " + e + "\n", "err"));
 </script>
+<template id="helptext">
+<h1>CIT command line in the browser</h1>
+<p>The line at the bottom of the main page runs cit with what you type, exactly as the
+program on the PC does. <b>cit</b> itself is not typed. Click an example on this page
+to put it into that line; it is run only when you press Enter or Run.</p>
+<ul>
+<li>File names are the names in the list on the left. Files that cit writes appear there,
+folders as <code>folder/name</code>.</li>
+<li>Names with spaces or special characters go in quotes: <code>-f "my game" -w game.prg disk.d64</code>.
+Wildcards <code>*</code> and <code>?</code> are for cit, as on the PC.</li>
+<li>The image always comes last. Without an image or another task cit shows the full help.</li>
+<li>Settings: drop a <code>cit.ini</code> onto the page and give <code>--config cit.ini</code>.</li>
+<li>Not in the browser: real SD cards and USB sticks (<code>--sd-list</code>, <code>--sd-read</code>,
+<code>--sd-write</code>), OSFMount (<code>--sd-mount</code>), <code>--sd-get --clean</code>.
+FAT images are limited to 256 MB here.</li>
+</ul>
+
+<h2>Looking into an image</h2>
+<table>
+<tr><td><code class="ex">--json disk.d64</code></td><td>Everything as JSON (the table on the main page comes from it)</td></tr>
+<tr><td><code class="ex">--check disk.d64</code></td><td>Report what is wrong: problems, repairable things, notes</td></tr>
+<tr><td><code class="ex">--diff other.d64 disk.d64</code></td><td>Compare two images: header, directory, contents, BAM</td></tr>
+<tr><td><code class="ex">--layout "*" disk.d64</code></td><td>Blocks of every file in chain order</td></tr>
+<tr><td><code class="ex">--block 18/0 disk.d64</code></td><td>Hex dump of one block (track/sector)</td></tr>
+<tr><td><code class="ex">--sums disk.d64</code></td><td>Checksums of every file: CRC32, CRC-16, CBM ROM sum, MD5, SHA-1 …</td></tr>
+<tr><td><code class="ex">--sums kernal.bin basic.bin</code></td><td>The same for any files, e.g. ROM dumps</td></tr>
+<tr><td><code class="ex">-a disk.d64</code></td><td>Options that would make the same directory (directory art)</td></tr>
+</table>
+
+<h2>New images and writing files</h2>
+<table>
+<tr><td><code class="ex">-n "my disk" -i "01 2a" new.d64</code></td><td>New empty image; the extension gives the format (d64 d71 d81 d80 d82 d90)</td></tr>
+<tr><td><code class="ex">-D d40 -n "4040 disk" new.d64</code></td><td>D64 for 2031/4040; <code>-D d60</code> for a D9060 image</td></tr>
+<tr><td><code class="ex">-w game.prg disk.d64</code></td><td>Write a file (name = file name, here "game.prg", type PRG)</td></tr>
+<tr><td><code class="ex">-f "hello world" -w game.prg disk.d64</code></td><td>… under another name; <code>#a0</code> etc. for any PETSCII byte</td></tr>
+<tr><td><code class="ex">-f letter -T SEQ -w letter.seq disk.d64</code></td><td>… as SEQ (also USR, REL, DEL)</td></tr>
+<tr><td><code class="ex">-w letter.txt -w prog.bas disk.d64</code></td><td>Text, listings and CSV are converted back (from <code>-XA</code>)</td></tr>
+<tr><td><code class="ex">-w "customers[rs64].csv" disk.d64</code></td><td>CSV as REL file with record length 64</td></tr>
+<tr><td><code class="ex">-o -w game.prg disk.d64</code></td><td>Do not overwrite a file of the same name</td></tr>
+<tr><td><code class="ex">--alloc dos -w game.prg disk.d64</code></td><td>Block allocation: <code>cc1541</code>, <code>dos</code> or <code>auto</code></td></tr>
+<tr><td><code class="ex">--dirpos game.prg 1 disk.d64</code></td><td>Move a directory entry to position 1</td></tr>
+</table>
+
+<h2>Extracting</h2>
+<table>
+<tr><td><code class="ex">-X "*" disk.d64</code></td><td>All files 1:1 as PRG/SEQ/USR/REL files</td></tr>
+<tr><td><code class="ex">-XA "*" disk.d64</code></td><td>With conversion: BASIC as listing, SEQ as text, REL as CSV — only where the way back gives the same bytes</td></tr>
+<tr><td><code class="ex">-XA "*" --charset upper --crlf disk.d64</code></td><td>Upper case character set, Windows line ends (<code>--lf</code>, <code>--cr</code>)</td></tr>
+<tr><td><code class="ex">-XA "*" --seq raw disk.d64</code></td><td>SEQ: <code>auto</code>, <code>raw</code>, <code>ascii</code>, <code>utf8</code></td></tr>
+<tr><td><code class="ex">-XA "*" --seq-00 eol --rel-00 sep disk.d64</code></td><td>$00 as line end / field separator, or a text like <code>"|"</code> or <code>"{EOR}"</code></td></tr>
+<tr><td><code class="ex">-XA "*" --csv-sep tab disk.d64</code></td><td>CSV separator (default <code>;</code>)</td></tr>
+<tr><td><code class="ex">-R 1 disk.d64</code></td><td>Restore deleted files (levels 0 … 5)</td></tr>
+</table>
+
+<h2>Converting whole images</h2>
+<table>
+<tr><td><code class="ex">--convert old.d64 new.d81</code></td><td>All files into a new image, also of another format</td></tr>
+<tr><td><code class="ex">--convert old.d64 more.d64</code></td><td>… or added to an existing image</td></tr>
+<tr><td><code class="ex">--convert disk.d64 files</code></td><td>Into a folder as P00/S00/U00/R00 files</td></tr>
+<tr><td><code class="ex">--convert files new.d64</code></td><td>A folder back into an image</td></tr>
+</table>
+
+<h2>BASIC</h2>
+<table>
+<tr><td><code class="ex">--basic list prog.prg</code></td><td>Listing (the version is found by itself, or give it: 2, 3, 40, 70, 71, lre2, lre4 …)</td></tr>
+<tr><td><code class="ex">--basic crunch prog.bas prog.prg 0801 2</code></td><td>Listing back to a program, load address and version</td></tr>
+<tr><td><code class="ex">--basic versions</code></td><td>All known versions</td></tr>
+</table>
+
+<h2>FAT images (SD cards, USB sticks)</h2>
+<table>
+<tr><td><code class="ex">--sd-new card.img 64M CIT</code></td><td>New formatted image without partition table, with label</td></tr>
+<tr><td><code class="ex">--sd-info card.img</code></td><td>Format, size, label, free space</td></tr>
+<tr><td><code class="ex">--sd-mkdir card.img games</code></td><td>New folder; <code>--sd-del</code> deletes</td></tr>
+<tr><td><code class="ex">--sd-dir card.img games</code></td><td>Directory of a folder</td></tr>
+<tr><td><code class="ex">--sd-put card.img --to games disk.d64</code></td><td>Copy files in</td></tr>
+<tr><td><code class="ex">--sd-get card.img games/disk.d64</code></td><td>Copy files out</td></tr>
+</table>
+
+<h2>Changing blocks</h2>
+<table>
+<tr><td><code class="ex">--poke 18/0:0x90=0x41,0x42 disk.d64</code></td><td>Set bytes in a block</td></tr>
+<tr><td><code class="ex">-H "hello" disk.d64</code></td><td>Hidden BAM message</td></tr>
+<tr><td><code class="ex">-V -w game.prg disk.d64</code></td><td>Change only an image that is valid CBM DOS</td></tr>
+</table>
+
+<h2>All options (cit -h)</h2>
+<pre id="ref"></pre>
+</template>
 </body>
 </html>
