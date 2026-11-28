@@ -30,6 +30,8 @@
   #ask span { flex:1; min-width:240px; }
   #bulk { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:4px 0 8px; padding:6px 8px; background:var(--bg); border-radius:6px; }
   td.sel, th.sel { width:1%; padding-right:2px; }
+  tr.dropbefore td { box-shadow:inset 0 3px 0 var(--accent); }
+  tr.dropafter td { box-shadow:inset 0 -3px 0 var(--accent); }
   tr.checked td { background:color-mix(in srgb, var(--accent) 12%, transparent); }
   #trash { margin-top:6px; padding:6px 8px; border-radius:6px; cursor:pointer; display:flex; gap:6px; border:1px dashed transparent; }
   #trash:hover { background:var(--bg); }
@@ -405,7 +407,8 @@ async function showImage(name) {
   head.innerHTML = '<th class="sel"><input type="checkbox" id="all" title="All entries"></th><th>#</th><th>Name</th><th>Type</th><th>Blocks</th><th>Bytes</th><th>CRC32</th><th></th>';
   t.appendChild(head);
   /* the same image again (after an action): keep the ticks of entries that are still the same */
-  const keep = name === shownImage ? new Set(j.entries.filter(x => checked.has(x.number) && shownEntries.some(y => y.number === x.number && y.name_hex === x.name_hex)).map(x => x.number)) : new Set();
+  const keep = nextChecked ? nextChecked : name === shownImage ? new Set(j.entries.filter(x => checked.has(x.number) && shownEntries.some(y => y.number === x.number && y.name_hex === x.name_hex)).map(x => x.number)) : new Set();
+  nextChecked = null;
   checked = keep; shownImage = name; shownEntries = j.entries; updateBulk();
   head.querySelector("#all").onchange = ev => {
     for (const cb of t.querySelectorAll("td.sel input")) { cb.checked = ev.target.checked; cb.onchange(); }
@@ -442,7 +445,23 @@ async function showImage(name) {
         ev.dataTransfer.setData("application/x-cit-entry", e.name_hex);
         ev.dataTransfer.effectAllowed = "copyMove";
       });
-      tr.addEventListener("dragend", () => { dragged = null; });
+      tr.addEventListener("dragend", () => { dragged = null; clearDropMarks(); });
+      /* dropped onto another row of the same image: new directory order */
+      tr.addEventListener("dragover", ev => {
+        if (!dragged || dragged.trash || dragged.img !== name || dragged.entries.some(x => x.number === e.number)) return;
+        ev.preventDefault(); ev.dataTransfer.dropEffect = "move";
+        const after = ev.clientY > tr.getBoundingClientRect().top + tr.getBoundingClientRect().height / 2;
+        clearDropMarks(); tr.classList.add(after ? "dropafter" : "dropbefore");
+      });
+      tr.addEventListener("dragleave", () => tr.classList.remove("dropbefore", "dropafter"));
+      tr.addEventListener("drop", ev => {
+        if (!dragged || dragged.trash || dragged.img !== name) return;
+        ev.preventDefault();
+        const after = tr.classList.contains("dropafter");
+        clearDropMarks();
+        const d = dragged; dragged = null;
+        reorder(name, d.entries, e, after);
+      });
     }
     t.appendChild(tr);
   }
@@ -484,7 +503,26 @@ async function extractAside(img, e, converted) {
   return { r, files };
 }
 
-let checked = new Set(), shownEntries = [], shownImage = null;
+let checked = new Set(), shownEntries = [], shownImage = null, nextChecked = null;
+function clearDropMarks() { for (const x of document.querySelectorAll("tr.dropbefore, tr.dropafter")) x.classList.remove("dropbefore", "dropafter"); }
+/* moves entries (in their order) before or after the target entry: the new
+   order as a series of --dirmove n m in one call */
+async function reorder(img, moving, target, after) {
+  const n = shownEntries.length;
+  const mv = moving.map(x => x.number).sort((a, b) => a - b);
+  const rest = shownEntries.map(x => x.number).filter(k => !mv.includes(k));
+  const at = rest.indexOf(target.number) + (after ? 1 : 0);
+  const want = [...rest.slice(0, at), ...mv, ...rest.slice(at)];
+  const cur = shownEntries.map(x => x.number), args = [];
+  for (let i = 0; i < n; i++) {
+    const j = cur.indexOf(want[i]);
+    if (j !== i) { args.push("--dirmove", String(j + 1), String(i + 1)); cur.splice(j, 1); cur.splice(i, 0, want[i]); }
+  }
+  if (!args.length) return;
+  const wasChecked = checked.size > 0 && mv.every(k => checked.has(k));
+  nextChecked = wasChecked ? new Set(mv.map(k => want.indexOf(k) + 1)) : new Set();
+  await run([...args, img]);
+}
 function updateBulk() {
   $("bulk").hidden = checked.size === 0;
   $("bulkn").textContent = checked.size + " selected:";
@@ -825,6 +863,8 @@ Wildcards <code>*</code> and <code>?</code> are for cit, as on the PC.</li>
 <li>The image always comes last. Without an image or another task cit shows the full help.</li>
 <li>A file is copied into another image by dragging its row onto that image in the list on the left;
 if the row is ticked, all ticked files go. Ticked rows can also be extracted together.</li>
+<li>Order: drag a row (or the ticked ones) onto another row of the same image; the line shows
+whether they go before or after it (<code>--dirmove</code>).</li>
 <li>Deleting: drag rows onto the 🗑 Trash on the left (or "To trash" for the ticked ones). The trash keeps them;
 click it to restore them into their image, or drag them onto any image.</li>
 <li>Settings: drop a <code>cit.ini</code> onto the page and give <code>--config cit.ini</code>.</li>
@@ -859,6 +899,7 @@ FAT images are limited to 256 MB here.</li>
 <tr><td><code class="ex">--delete game.prg disk.d64</code></td><td>Delete files as the drive does (wildcards); <code>-R 1</code> can often bring them back</td></tr>
 <tr><td><code class="ex">--delete-entry 3 disk.d64</code></td><td>Delete entry number 3 (as in the table), e.g. one of several equal names</td></tr>
 <tr><td><code class="ex">--alloc dos -w game.prg disk.d64</code></td><td>Block allocation: <code>cc1541</code>, <code>dos</code> or <code>auto</code></td></tr>
+<tr><td><code class="ex">--dirmove 5 1 disk.d64</code></td><td>Move entry 5 to the top, the others move down</td></tr>
 <tr><td><code class="ex">--dirpos game.prg 1 disk.d64</code></td><td>Move a directory entry to position 1</td></tr>
 </table>
 

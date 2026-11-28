@@ -449,6 +449,7 @@ bool dos_next_block(image_type type, const unsigned char *image, int *track, int
 bool is_system_block(image_type type, int track, int sector);
 void bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *bit);
 bool swap_dir_entries(image_type type, unsigned char *image, const unsigned char *pname, int position);
+bool move_dir_entry(image_type type, unsigned char *image, int from, int to);
 int bam_track_free(image_type type, const unsigned char *image, int track);
 int header_sector(image_type type);
 int hd_bam_blocks(image_type type);

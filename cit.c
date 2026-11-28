@@ -102,6 +102,9 @@ usage(void)
     printf("              %%APPDATA%%\\cit, ~/.config/cit): basic.tokens, osfmount,\n");
     printf("              sd.letter, alloc.*, disk.name, text.*, csv.sep, seq.*,\n");
     printf("              rel.00; the command line wins.\n");
+    printf("--dirmove n m Move entry n to position m, the entries in between move\n");
+    printf("              up or down; several are done in the order given, each on\n");
+    printf("              the directory as the one before left it.\n");
     printf("--dirpos name n  Swap the directory entry of name with entry n (1: the \"*\"\n");
     printf("              file); for new files with --alloc auto, n = 1 also places\n");
     printf("              the file next to the directory track.\n");
@@ -1848,6 +1851,8 @@ main(int argc, char* argv[])
     int num_deletions = 0;
     int delete_numbers[MAXNUMFILES];  /* --delete-entry */
     int num_delete_numbers = 0;
+    int dirmoves[MAXNUMFILES][2];     /* --dirmove */
+    int num_dirmoves = 0;
     bool do_json = false;             /* --json */
     const char *tool_args[MAXNUMFILES]; /* --block and --poke in their order */
     bool tool_is_poke[MAXNUMFILES];
@@ -2185,6 +2190,19 @@ main(int argc, char* argv[])
                 return -1;
             }
             deletions[num_deletions++] = argv[++j];
+            modified = 1;
+        } else if (strcmp(argv[j], "--dirmove") == 0) {
+            char *end1, *end2;
+            long from = (argc >= j + 3) ? strtol(argv[j + 1], &end1, 10) : 0;
+            long to = (argc >= j + 3) ? strtol(argv[j + 2], &end2, 10) : 0;
+            if (argc < j + 3 || *end1 != 0 || *end2 != 0 || from < 1 || to < 1 || num_dirmoves >= MAXNUMFILES) {
+                fprintf(stderr, "ERROR: Error parsing arguments for --dirmove\n");
+                return -1;
+            }
+            dirmoves[num_dirmoves][0] = (int)from;
+            dirmoves[num_dirmoves][1] = (int)to;
+            num_dirmoves++;
+            j += 2;
             modified = 1;
         } else if (strcmp(argv[j], "--delete-entry") == 0) {
             char *end;
@@ -2702,6 +2720,12 @@ main(int argc, char* argv[])
         }
         if (dovalidate) {
             validate(type, image);
+        }
+        for (int k = 0; k < num_dirmoves; k++) {
+            if (!move_dir_entry(type, image, dirmoves[k][0], dirmoves[k][1])) {
+                free(image);
+                return -1;
+            }
         }
         if (num_deletions > 0 || num_delete_numbers > 0) {
             int d = tool_delete(type, image, deletions, num_deletions, delete_numbers, num_delete_numbers);

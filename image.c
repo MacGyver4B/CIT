@@ -227,6 +227,43 @@ swap_dir_entries(image_type type, unsigned char *image, const unsigned char *pna
     return true;
 }
 
+/* Moves entry number from (1.., as listed) to position to; the entries in
+   between move up or down by one. Only the occupied slots change places,
+   empty ones stay where they are. */
+bool
+move_dir_entry(image_type type, unsigned char *image, int from, int to)
+{
+    int entry[MAXNUMFILES];
+    int n = 0;
+    int t = dirtrack(type);
+    int s = first_dir_sector(type);
+    int blocks = 0;
+    while (t != 0 && blocks++ < MAXSECTORS) {
+        int b = linear_sector(type, t, s) * BLOCKSIZE;
+        for (int k = 0; k < DIRENTRIESPERBLOCK && n < MAXNUMFILES; k++) {
+            int e = b + k * DIRENTRYSIZE;
+            if (image[e + FILETYPEOFFSET] != 0) {
+                entry[n++] = e;
+            }
+        }
+        t = image[b + TRACKLINKOFFSET];
+        s = image[b + SECTORLINKOFFSET];
+    }
+    if (from < 1 || from > n || to < 1 || to > n) {
+        fprintf(stderr, "ERROR: --dirmove %d %d: the directory has %d entries\n", from, to, n);
+        return false;
+    }
+    unsigned char moved[DIRENTRYSIZE];
+    memcpy(moved, image + entry[from - 1], DIRENTRYSIZE);
+    int step = (to > from) ? 1 : -1;
+    for (int k = from - 1; k != to - 1; k += step) {
+        /* bytes 0 and 1 are the block link in the first slot of a block */
+        memcpy(image + entry[k] + FILETYPEOFFSET, image + entry[k + step] + FILETYPEOFFSET, DIRENTRYSIZE - FILETYPEOFFSET);
+    }
+    memcpy(image + entry[to - 1] + FILETYPEOFFSET, moved + FILETYPEOFFSET, DIRENTRYSIZE - FILETYPEOFFSET);
+    return true;
+}
+
 /* Header (dir_track/0) or BAM block: not part of any file */
 bool
 is_system_block(image_type type, int track, int sector)

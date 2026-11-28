@@ -202,6 +202,11 @@ Also changed from cc1541: `-V` accepts several entries for the same blocks
 (the start block was overwritten while marking the chain), and the filename
 hash check for Krill's loader only runs on D41 images.
 
+`--dirmove n m` moves entry n (the number of `--json`) to position m, the
+entries in between move up or down by one; several are done in the order
+given. Only occupied slots change places, so the directory keeps its
+blocks.
+
 ### REL files ###
 
 A REL file is one unit of data and index. The data blocks are linked like
@@ -398,7 +403,8 @@ Buttons for the usual things (directory, `-XA`, `-X`, check, checksums,
 validate), and a command line for every other option of cit. Every entry
 has Extract, View and a tick box; an entry dragged onto another image in
 the file list is copied there (with all ticked ones, if it is ticked).
-Dragged onto the trash it is deleted (`--delete-entry`); the trash keeps
+Dragged onto another row of the same image it moves there in the
+directory (`--dirmove`). Dragged onto the trash it is deleted (`--delete-entry`); the trash keeps
 it with its contents, "Restore" writes it back into its image, or it is
 dragged onto any image. A restored file gets new blocks and the first free
 directory slot. Questions are asked in the page itself (no browser pop-ups,

@@ -272,6 +272,13 @@ tools_test() {
     "$CIT" -q -R 1 del.d64 > /dev/null 2>&1
     if [ "$("$CIT" --json del.d64 | grep -o '"crc32": "[0-9a-f]*"')" = "$("$CIT" --json k.d64 | grep -o '"crc32": "[0-9a-f]*"')" ]; then ok; else bad "-R after --delete"; fi
     if "$CIT" -q --delete-entry 99 del.d64 > /dev/null 2>&1; then bad "--delete-entry of a missing entry"; else ok; fi
+    # --dirmove: the third entry first, then back: the same image again
+    printf 'x' > m1.prg; printf 'y' > m2.prg; printf 'z' > m3.prg
+    "$CIT" -q -w m1.prg -w m2.prg -w m3.prg mv.d64 && cp mv.d64 mv0.d64
+    "$CIT" -q --dirmove 3 1 mv.d64
+    if [ "$("$CIT" --json mv.d64 | grep -o '"name": "m[0-9].prg"' | tr -d '\n')" = '"name": "m3.prg""name": "m1.prg""name": "m2.prg"' ]; then ok; else bad "--dirmove order"; fi
+    "$CIT" -q --dirmove 1 3 mv.d64
+    if cmp -s mv.d64 mv0.d64; then ok; else bad "--dirmove there and back"; fi
     # a separator line pointing into the directory is a note, not a problem
     "$CIT" -q -f "#c0#c0#c0" -T DEL -L sep.d64 && "$CIT" -q --poke 18/1:3=18,0 sep.d64
     "$CIT" --check sep.d64 > out 2>&1
