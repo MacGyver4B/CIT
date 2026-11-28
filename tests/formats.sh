@@ -256,6 +256,10 @@ tools_test() {
     if [ $? -eq 2 ] && grep -q "invalid block 99/1" out; then ok; else bad "--check of a broken chain"; fi
     if "$CIT" --diff k.d64 bad.d64 > out 2>&1; then bad "--diff must report the change"; else grep -q "block chain broken" out && ok || bad "--diff output"; fi
     if "$CIT" --json k.d64 | grep -q '"crc32": "93aaf669"'; then ok; else bad "--json"; fi
+    # a separator line pointing into the directory is a note, not a problem
+    "$CIT" -q -f "#c0#c0#c0" -T DEL -L sep.d64 && "$CIT" -q --poke 18/1:3=18,0 sep.d64
+    "$CIT" --check sep.d64 > out 2>&1
+    if [ $? -eq 0 ] && grep -q "points into the directory" out; then ok; else bad "--check of directory art pointing into the directory"; fi
     cd .. && rm -rf tt
 }
 tools_test

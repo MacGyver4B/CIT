@@ -980,6 +980,18 @@ tool_check(image_type type, const unsigned char *image)
             continue;
         }
         int n = get_chain(type, image, t, s, chain, nb, seen);
+        if (n > 0 && owner[first] < 0) {
+            /* a chain only through header, BAM and directory: a separator
+               line or other directory art, nothing of it can be lost */
+            bool system_only = true;
+            for (int k = 0; k < n && system_only; k++) {
+                system_only = owner[linear_sector(type, chain[k].track, chain[k].sector)] < 0;
+            }
+            if (system_only) {
+                nn = add_finding(notes, nn, "entry %d \"%s\" points into the directory (directory art)", number, name);
+                continue;
+            }
+        }
         if (n < 0) {
             /* find where: walk again until the bad block */
             int k = 0;
