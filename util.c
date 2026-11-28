@@ -7,14 +7,14 @@
  * SPDX-License-Identifier: MIT (same terms as cc1541, see LICENSE)
  */
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
 #define _POSIX_C_SOURCE 200809L   /* posix_spawnp */
 #endif
 
 #include "cit.h"
 #ifdef _WIN32
 #include <windows.h>
-#else
+#elif !defined(__wasi__)
 #include <spawn.h>
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -64,7 +64,12 @@ read_whole_file(const char *path, unsigned char **data, long *size)
 int
 run_program(const char *prog, const char *const args[], bool quiet)
 {
-#ifdef _WIN32
+#if defined(__wasi__)
+    (void)prog;
+    (void)args;
+    (void)quiet;
+    return -1;                                  /* no programs in the browser */
+#elif defined(_WIN32)
     char cmd[8192];
     int n = snprintf(cmd, sizeof cmd, "\"%s\"", prog);
     for (int i = 0; args[i] != NULL && n < (int)sizeof cmd; i++) {

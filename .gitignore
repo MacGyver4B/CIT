@@ -33,3 +33,5 @@ cit-*.zip
 
 # local testing data
 /test
+cit.wasm
+web/cit.html

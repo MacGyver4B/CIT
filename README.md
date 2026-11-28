@@ -376,6 +376,22 @@ mounted image with `--sd-put` and the like: two writers break the file
 system. In the OSFMount window choose "Disk" instead of a RAM drive and
 switch off "read-only", or the changes only stay in its cache.
 
+### In the browser (`make web`) ###
+
+`make web` builds `web/cit.html`: one HTML file with cit inside as
+WebAssembly (about 330 KB). Open it in a browser, also offline from the
+disk; nothing is installed and no file leaves the computer. Images and
+files are dropped onto the page, live in memory and are downloaded again.
+Buttons for the usual things (directory, `-XA`, `-X`, check, checksums,
+validate), and a command line for every other option of cit.
+
+It is the same C code as the command line program. Not in the browser, on
+purpose: SD cards and USB sticks, OSFMount, `--sd-get --clean`; FAT
+images are limited to 256 MB there.
+
+Building needs clang with the wasm32 target and wasi-libc (Ubuntu: `apt
+install clang lld wasi-libc`).
+
 ### Settings (`cit.ini`) ###
 
 A few settings that would otherwise have to be given every time. The first

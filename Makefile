@@ -64,6 +64,21 @@ REF ?= cc1541-4.2
 compare: cit
 	$(NOCONFIG) ./tests/compare.sh $(REF) ./cit
 
+# WebAssembly: one HTML page with cit inside (needs clang with wasm32 and
+# wasi-libc, e.g. Ubuntu: apt install clang lld wasi-libc)
+WASM_CC ?= clang
+WASM_FLAGS ?= --target=wasm32-wasi -std=c99 -Os -Wl,--strip-all
+
+cit.wasm: $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c) cit.h
+	$(WASM_CC) $(WASM_FLAGS) -o $@ $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c)
+
+web/cit.html: cit.wasm web/cit.html.in
+	base64 < cit.wasm | tr -d '\n' > cit.b64
+	awk 'FNR == NR { b = b $$0; next } { gsub("@@CIT_WASM@@", b) } 1' cit.b64 web/cit.html.in > $@
+	rm -f cit.b64
+
+web: web/cit.html
+
 cit_asan: $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c) cit.h
 	$(CC) $(CFLAGS) -g -fsanitize=address -fsanitize=undefined -o $@ $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c)
 
@@ -130,8 +145,8 @@ wrap: cit.1.txt.in LICENSE.txt README.md
 	done
 
 clean:
-	rm -rf cit-$(VERSION)/ *~ README.md.T *.o fatfs/*.o *.orig cit cit_asan test_cit cit-$(VERSION).* cit.1 cit.1.txt
+	rm -rf cit-$(VERSION)/ *~ README.md.T *.o fatfs/*.o cit.wasm web/cit.html *.orig cit cit_asan test_cit cit-$(VERSION).* cit.1 cit.1.txt
 
-.PHONY: all check clean compare codestyle dist dist-all dist-bz2 dist-check dist-gz dist-xz dist-zip install man test wrap
+.PHONY: all check clean compare web codestyle dist dist-all dist-bz2 dist-check dist-gz dist-xz dist-zip install man test wrap
 
 .EXPORT_ALL_VARIABLES:

@@ -45,7 +45,11 @@
 #include <windows.h>
 #endif
 
+#ifdef __wasi__
+#define SD_MAX_SIZE (256ULL * 1024 * 1024)         /* 256 MB in the browser */
+#else
 #define SD_MAX_SIZE (32ULL * 1024 * 1024 * 1024)   /* 32 GB */
+#endif
 #define SD_SECTOR   512
 
 static FILE *sd_file;                 /* the image */
@@ -268,7 +272,7 @@ sd_open(const char *path, bool write)
         return -1;
     }
     if ((unsigned long long)size > SD_MAX_SIZE) {
-        fprintf(stderr, "ERROR: %s is larger than 32 GB\n", path);
+        fprintf(stderr, "ERROR: %s is larger than %llu MB\n", path, SD_MAX_SIZE / (1024 * 1024));
         fclose(sd_file);
         sd_file = NULL;
         return -1;
@@ -373,7 +377,7 @@ sd_new(const char *path, const char *size_text, const char *label)
         return -1;
     }
     if (size > SD_MAX_SIZE) {
-        fprintf(stderr, "ERROR: Images are limited to 32 GB\n");
+        fprintf(stderr, "ERROR: Images are limited to %llu MB\n", SD_MAX_SIZE / (1024 * 1024));
         return -1;
     }
     FILE *f = fopen(path, "rb");
@@ -862,6 +866,9 @@ same_folder(const char *a, const char *b)
     if (_fullpath(fa, a, sizeof fa) == NULL || _fullpath(fb, b, sizeof fb) == NULL) {
         return false;
     }
+#elif defined(__wasi__)
+    snprintf(fa, sizeof fa, "%s", a);
+    snprintf(fb, sizeof fb, "%s", b);
 #else
     if (realpath(a, fa) == NULL || realpath(b, fb) == NULL) {
         return false;

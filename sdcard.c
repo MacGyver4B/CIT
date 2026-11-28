@@ -21,11 +21,30 @@
  */
 
 #ifndef _WIN32
-#define _DEFAULT_SOURCE          /* pread, pwrite, fsync */
+#define _DEFAULT_SOURCE          /* pread, pwrite, fsync, realpath */
 #define _FILE_OFFSET_BITS 64
 #endif
 
 #include "cit.h"
+
+#ifdef __wasi__
+/* WebAssembly (browser): no cards, on purpose */
+int
+sdcard_main(int argc, char **argv)
+{
+    (void)argc;
+    fprintf(stderr, "ERROR: %s is not available here, use cit on the command line\n", argv[1]);
+    return -1;
+}
+
+bool
+path_on_removable(const char *path)
+{
+    (void)path;
+    return false;
+}
+#else
+
 #ifdef _WIN32
 #include <windows.h>
 #include <winioctl.h>
@@ -805,3 +824,4 @@ path_on_removable(const char *path)
     return false;
 #endif
 }
+#endif /* __wasi__ */
