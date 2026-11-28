@@ -410,6 +410,7 @@ bool tool_poke(image_type type, unsigned char *image, const char *arg);
 int tool_diff(image_type type, const unsigned char *image, const char *other_path);
 int tool_check(image_type type, const unsigned char *image);
 int tool_repair(image_type type, unsigned char *image);
+int tool_delete(image_type type, unsigned char *image, char **patterns, int num_patterns, const int *numbers, int num_numbers);
 void tool_json(image_type type, const unsigned char *image);
 
 /* copy.c (--convert): the directory entries of an image with their data */

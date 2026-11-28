@@ -28,6 +28,10 @@
   tr[draggable=true] td.petscii { cursor:grab; }
   #ask { margin-top:8px; padding:8px 10px; border:1px solid var(--accent); border-radius:6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   #ask span { flex:1; min-width:240px; }
+  #bulk { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:4px 0 8px; padding:6px 8px; background:var(--bg); border-radius:6px; }
+  td.sel, th.sel { width:1%; padding-right:2px; }
+  tr.checked td { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  #ask[hidden], #bulk[hidden] { display:none; }
   ul.files li .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   ul.files li .s { font-size:12px; opacity:.7; }
   button { font:inherit; padding:5px 10px; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:6px; cursor:pointer; }
@@ -89,7 +93,8 @@
       <button id="validate">Validate</button>
       <button id="add">Add files…</button>
     </div>
-    <div class="scroll"><table id="dir"></table></div>
+    <div class="scroll"><div id="bulk" hidden><b id="bulkn"></b><button id="bxa">Extract (-XA)</button><button id="bx">Extract as they are (-X)</button><button id="bdel">Delete</button><span class="muted">or drag one of them onto another image</span></div>
+<table id="dir"></table></div>
     <div id="view" hidden><div class="head"><b id="vtitle"></b><button id="vdl">Download</button><button id="vclose">Close</button></div><pre id="vtext"></pre></div>
     <p class="muted" id="hint">Choose an image on the left, or run any cit command below.</p>
     <h2 style="margin-top:14px">Output</h2>
@@ -361,10 +366,10 @@ function refreshFiles() {
         if (!isEntry(ev)) return;
         ev.preventDefault(); ev.stopPropagation();
         const d = dragged; dragged = null;
-        copyEntry(d.img, d.entry, name);
+        copyEntries(d.img, d.entries, name);
       });
     }
-    li.onclick = () => { if (selected !== name) hideAsk(); selected = name; refreshFiles(); if (IMAGE.test(name)) showImage(name); else { $("title").textContent = name; $("dir").innerHTML = ""; $("actions").hidden = true; } };
+    li.onclick = () => { if (selected !== name) hideAsk(); selected = name; refreshFiles(); if (IMAGE.test(name)) showImage(name); else { $("title").textContent = name; $("dir").innerHTML = ""; $("actions").hidden = true; $("bulk").hidden = true; shownImage = null; } };
     ul.appendChild(li);
   });
 }
@@ -375,12 +380,23 @@ async function showImage(name) {
   const t = $("dir"); t.innerHTML = "";
   let j; try { j = JSON.parse(r.out); } catch (e) { t.innerHTML = "<tr><td>Not readable as an image</td></tr>"; return; }
   const head = document.createElement("tr");
-  head.innerHTML = "<th>#</th><th>Name</th><th>Type</th><th>Blocks</th><th>Bytes</th><th>CRC32</th><th></th>";
+  head.innerHTML = '<th class="sel"><input type="checkbox" id="all" title="All entries"></th><th>#</th><th>Name</th><th>Type</th><th>Blocks</th><th>Bytes</th><th>CRC32</th><th></th><th></th>';
   t.appendChild(head);
+  /* the same image again (after an action): keep the ticks of entries that are still the same */
+  const keep = name === shownImage ? new Set(j.entries.filter(x => checked.has(x.number) && shownEntries.some(y => y.number === x.number && y.name_hex === x.name_hex)).map(x => x.number)) : new Set();
+  checked = keep; shownImage = name; shownEntries = j.entries; updateBulk();
+  head.querySelector("#all").onchange = ev => {
+    for (const cb of t.querySelectorAll("td.sel input")) { cb.checked = ev.target.checked; cb.onchange(); }
+  };
   const cap = document.createElement("caption"); cap.style.textAlign = "left"; cap.style.paddingBottom = "6px";
   cap.textContent = `${j.format}  "${j.name}" ${j.id}  —  ${j.blocks_free} blocks free`; t.appendChild(cap);
   for (const e of j.entries) {
     const tr = document.createElement("tr");
+    const tdc = document.createElement("td"); tdc.className = "sel";
+    const cb = document.createElement("input"); cb.type = "checkbox";
+    cb.onchange = () => { if (cb.checked) checked.add(e.number); else checked.delete(e.number); tr.classList.toggle("checked", cb.checked); updateBulk(); };
+    cb.checked = checked.has(e.number); if (cb.checked) tr.classList.add("checked");
+    tdc.appendChild(cb); tr.appendChild(tdc);
     const cells = [e.number, '"' + displayName(e) + '"', (e.closed === false ? "*" : "") + e.type + (e.locked ? "<" : ""), e.blocks_shown, e.bytes ?? "", e.crc32 ?? ""];
     cells.forEach((c, i) => { const td = document.createElement("td"); td.textContent = c; if (i === 3 || i === 4) td.className = "num"; if (i === 1) td.className = "petscii"; tr.appendChild(td); });
     if (e.kind === "file" && !e.broken) {
@@ -390,11 +406,19 @@ async function showImage(name) {
         td.appendChild(b); td.append(" ");
       }
       tr.appendChild(td);
-      /* drag the entry onto another image in the file list */
+    } else {
+      tr.appendChild(document.createElement("td"));
+    }
+    const tdd = document.createElement("td"); tdd.className = "btn";
+    const del = document.createElement("button"); del.textContent = "Delete"; del.onclick = () => deleteEntries(name, [e]);
+    tdd.appendChild(del); tr.appendChild(tdd);
+    if (e.kind === "file" && !e.broken) {
+      /* drag the entry (or all checked ones, if it is checked) onto another image in the file list */
       tr.draggable = true;
       tr.title = "Drag onto another image on the left to copy it there";
       tr.addEventListener("dragstart", ev => {
-        dragged = { img: name, entry: e };
+        const list = checked.has(e.number) ? shownEntries.filter(x => checked.has(x.number) && x.kind === "file" && !x.broken) : [e];
+        dragged = { img: name, entries: list };
         ev.dataTransfer.setData("application/x-cit-entry", e.name_hex);
         ev.dataTransfer.effectAllowed = "copy";
       });
@@ -438,6 +462,30 @@ async function extractAside(img, e, converted) {
     for (const [k, f] of saved) FS.set(k, f);
   }
   return { r, files };
+}
+
+let checked = new Set(), shownEntries = [], shownImage = null;
+function updateBulk() {
+  $("bulk").hidden = checked.size === 0;
+  $("bulkn").textContent = checked.size + " selected:";
+}
+function checkedEntries() { return shownEntries.filter(x => checked.has(x.number)); }
+async function copyEntries(src, list, target) {
+  for (const e of list) await copyEntry(src, e, target);
+}
+/* deletes entries by their numbers, after asking */
+async function deleteEntries(img, list) {
+  if (!list.length) return;
+  const what = list.length === 1 ? '"' + displayName(list[0]) + '"' : list.length + " entries";
+  if (!confirm("Delete " + what + " from " + img + "? (The blocks are freed; -R can often bring it back.)")) return;
+  checked.clear();          /* the numbers after the deleted ones change */
+  await run([...list.flatMap(e => ["--delete-entry", String(e.number)]), img]);
+}
+async function extractEntries(img, list, converted) {
+  const files = list.filter(e => e.kind === "file" && !e.broken);
+  if (!files.length) { log("Nothing to extract among the selected entries.\n", "err"); return; }
+  const opt = converted ? "-XA" : "-X";
+  await run([...new Set(files.map(entryPattern))].flatMap(p => [opt, p]).concat([img]));
 }
 
 /* copies a directory entry into another image: same name bytes, type and
@@ -598,6 +646,9 @@ $("add").onclick = () => $("pick2").click();
 $("help").onclick = openHelp;
 $("validate").onclick = () => selected && validateImage(selected);
 $("askno").onclick = hideAsk;
+$("bxa").onclick = () => selected && extractEntries(selected, checkedEntries(), true);
+$("bx").onclick = () => selected && extractEntries(selected, checkedEntries(), false);
+$("bdel").onclick = () => selected && deleteEntries(selected, checkedEntries());
 $("pick2").onchange = e => { addToImage(e.target.files); e.target.value = ""; };
 for (const ev of ["dragenter", "dragover"]) $("drop2").addEventListener(ev, e => { e.preventDefault(); $("drop2").classList.add("over"); });
 for (const ev of ["dragleave", "drop"]) $("drop2").addEventListener(ev, e => { e.preventDefault(); $("drop2").classList.remove("over"); });
@@ -636,7 +687,8 @@ folders as <code>folder/name</code>.</li>
 <li>Names with spaces or special characters go in quotes: <code>-f "my game" -w game.prg disk.d64</code>.
 Wildcards <code>*</code> and <code>?</code> are for cit, as on the PC.</li>
 <li>The image always comes last. Without an image or another task cit shows the full help.</li>
-<li>A file is copied into another image by dragging its row onto that image in the list on the left.</li>
+<li>A file is copied into another image by dragging its row onto that image in the list on the left;
+if the row is ticked, all ticked files go. Ticked rows can also be extracted or deleted together.</li>
 <li>Settings: drop a <code>cit.ini</code> onto the page and give <code>--config cit.ini</code>.</li>
 <li>Not in the browser: real SD cards and USB sticks (<code>--sd-list</code>, <code>--sd-read</code>,
 <code>--sd-write</code>), OSFMount (<code>--sd-mount</code>), <code>--sd-get --clean</code>.
@@ -666,6 +718,8 @@ FAT images are limited to 256 MB here.</li>
 <tr><td><code class="ex">-w letter.txt -w prog.bas disk.d64</code></td><td>Text, listings and CSV are converted back (from <code>-XA</code>)</td></tr>
 <tr><td><code class="ex">-w "customers[rs64].csv" disk.d64</code></td><td>CSV as REL file with record length 64</td></tr>
 <tr><td><code class="ex">-o -w game.prg disk.d64</code></td><td>Do not overwrite a file of the same name</td></tr>
+<tr><td><code class="ex">--delete game.prg disk.d64</code></td><td>Delete files as the drive does (wildcards); <code>-R 1</code> can often bring them back</td></tr>
+<tr><td><code class="ex">--delete-entry 3 disk.d64</code></td><td>Delete entry number 3 (as in the table), e.g. one of several equal names</td></tr>
 <tr><td><code class="ex">--alloc dos -w game.prg disk.d64</code></td><td>Block allocation: <code>cc1541</code>, <code>dos</code> or <code>auto</code></td></tr>
 <tr><td><code class="ex">--dirpos game.prg 1 disk.d64</code></td><td>Move a directory entry to position 1</td></tr>
 </table>

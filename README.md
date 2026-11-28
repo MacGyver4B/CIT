@@ -278,6 +278,12 @@ do, cit stops after them.
   counts shown, separator lines pointing into the directory). Exit code 0
   clean, 1 repairable, 2 problems. `-V` still only guards against changing
   a broken image.
+* `--delete name` - deletes files as the drive does (SCRATCH, wildcards as
+  `-X`): the entry gets file type 0, its blocks are freed in the BAM, the
+  data stays, so `-R 1` can often bring it back. Only blocks that belong
+  to the entry alone are freed: a loop file or a separator line pointing
+  into the directory frees nothing. `--delete-entry n` deletes entry n (the
+  number of `--json` and `--check`), for several entries of the same name.
 * `--repair` - makes the BAM anew from the files, as a VALIDATE of the
   drive does: lost blocks are freed, blocks in use marked, the counters
   corrected. Only when `--check` finds nothing but repairable things
@@ -390,8 +396,9 @@ disk; nothing is installed and no file leaves the computer. Images and
 files are dropped onto the page, live in memory and are downloaded again.
 Buttons for the usual things (directory, `-XA`, `-X`, check, checksums,
 validate), and a command line for every other option of cit. Every entry
-has Extract and View; an entry dragged onto another image in the file list
-is copied there. Validate only checks; if only the BAM is wrong it offers
+has Extract, View and Delete and a tick box; an entry dragged onto another
+image in the file list is copied there (with all ticked ones, if it is
+ticked), ticked entries can be extracted or deleted together. Validate only checks; if only the BAM is wrong it offers
 `--repair`. "Help" opens a
 page with examples for the command line (a click puts one into it) and
 the full option list.

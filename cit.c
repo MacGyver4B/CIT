@@ -143,6 +143,10 @@ usage(void)
     printf("-N            Force creation of a new directory entry, even if a file with the\n");
     printf("              same name exists already.\n");
     printf("-o            Do not overwrite if file with same name exists already.\n");
+    printf("--delete name Delete files as the drive does (wildcards as -X): the entry\n");
+    printf("              is scratched, its blocks freed, the data stays (-R can bring\n");
+    printf("              it back). Blocks shared with other entries stay used.\n");
+    printf("--delete-entry n  The same for entry n (number as in --json, --check).\n");
     printf("-X filename   Extract file from disk image. Wildcards * and ? are supported.\n");
     printf("-XA filename  Extract with conversion: BASIC as listing (see --basic), SEQ as\n");
     printf("              text, REL as CSV; only where the way back gives the same\n");
@@ -1840,6 +1844,10 @@ main(int argc, char* argv[])
     const char *diff_path = NULL;     /* --diff */
     bool do_check = false;            /* --check */
     bool do_repair = false;           /* --repair */
+    char *deletions[MAXNUMFILES];     /* --delete */
+    int num_deletions = 0;
+    int delete_numbers[MAXNUMFILES];  /* --delete-entry */
+    int num_delete_numbers = 0;
     bool do_json = false;             /* --json */
     const char *tool_args[MAXNUMFILES]; /* --block and --poke in their order */
     bool tool_is_poke[MAXNUMFILES];
@@ -2171,6 +2179,23 @@ main(int argc, char* argv[])
         } else if (strcmp(argv[j], "--check") == 0) {
             do_check = true;
             tool_only = true;
+        } else if (strcmp(argv[j], "--delete") == 0) {
+            if (argc < j + 2 || num_deletions >= MAXNUMFILES) {
+                fprintf(stderr, "ERROR: Error parsing argument for --delete\n");
+                return -1;
+            }
+            deletions[num_deletions++] = argv[++j];
+            modified = 1;
+        } else if (strcmp(argv[j], "--delete-entry") == 0) {
+            char *end;
+            long n = (argc >= j + 2) ? strtol(argv[j + 1], &end, 10) : 0;
+            if (argc < j + 2 || *end != 0 || n < 1 || num_delete_numbers >= MAXNUMFILES) {
+                fprintf(stderr, "ERROR: Error parsing argument for --delete-entry\n");
+                return -1;
+            }
+            delete_numbers[num_delete_numbers++] = (int)n;
+            j++;
+            modified = 1;
         } else if (strcmp(argv[j], "--repair") == 0) {
             do_repair = true;
             tool_only = true;
@@ -2677,6 +2702,18 @@ main(int argc, char* argv[])
         }
         if (dovalidate) {
             validate(type, image);
+        }
+        if (num_deletions > 0 || num_delete_numbers > 0) {
+            int d = tool_delete(type, image, deletions, num_deletions, delete_numbers, num_delete_numbers);
+            if (d < 0) {
+                free(image);
+                return -1;
+            }
+            if (d == 0) {
+                fprintf(stderr, "ERROR: --delete: no file matches\n");
+                free(image);
+                return -1;
+            }
         }
         if (restore_level >= 0) {
             restore(type, image, restore_level, files);

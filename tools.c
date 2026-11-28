@@ -968,6 +968,79 @@ tool_repair(image_type type, unsigned char *image)
     return c;
 }
 
+/* --delete: scratches the matching entries as the drive does: file type 0,
+   their blocks free in the BAM, the data stays (-R can bring it back).
+   Only blocks that belong to the entry alone are freed: an entry sharing
+   blocks with another one or pointing into the directory frees nothing.
+   Returns the number of deleted entries, -1 on an error. */
+int
+tool_delete(image_type type, unsigned char *image, char **patterns, int num_patterns, const int *numbers, int num_numbers)
+{
+    int nb = image_num_blocks(type);
+    int *owner = malloc(sizeof(int) * nb);
+    char *blockmap = calloc(nb, 1);
+    if (owner == NULL || blockmap == NULL) {
+        fprintf(stderr, "ERROR: Memory allocation error\n");
+        exit(-1);
+    }
+    check_quiet = true;
+    check_core(type, image, owner);
+    check_quiet = false;
+    int deleted = 0;
+    int dt = dirtrack(type);
+    int ds = first_dir_sector(type);
+    int offset = 0;
+    int number = 0;
+    do {
+        unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
+        if (e[FILETYPEOFFSET] == 0) {
+            continue;
+        }
+        number++;
+        bool match = false;
+        for (int k = 0; k < num_numbers && !match; k++) {
+            match = numbers[k] == number;
+        }
+        for (int p = 0; p < num_patterns && !match; p++) {
+            unsigned char pp[FILENAMEMAXSIZE];
+            evalhexescape((unsigned char *)patterns[p], pp, FILENAMEMAXSIZE, FILENAMEEMPTYCHAR);
+            match = match_filename(pp, e + FILENAMEOFFSET);
+        }
+        if (!match) {
+            continue;
+        }
+        char name[3 * FILENAMEMAXSIZE + 1];
+        petscii2ascii(e + FILENAMEOFFSET, name, FILENAMEMAXSIZE, false);
+        if (is_transwarp_file(image, (int)(e - image))) {
+            fprintf(stderr, "ERROR: \"%s\" is a Transwarp file, it cannot be deleted on its own\n", name);
+            free(owner);
+            free(blockmap);
+            return -1;
+        }
+        int freed = 0;
+        for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+            for (int sct = 0; sct < num_sectors(type, t); sct++) {
+                if (owner[linear_sector(type, t, sct)] == number) {
+                    mark_sector(type, image, t, sct, 1 /* free */);
+                    freed++;
+                }
+            }
+        }
+        e[FILETYPEOFFSET] = 0;
+        printf("Deleted \"%s\" (%d block%s freed)\n", name, freed, freed == 1 ? "" : "s");
+        deleted++;
+    } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap));
+    free(owner);
+    free(blockmap);
+    for (int k = 0; k < num_numbers; k++) {
+        if (numbers[k] < 1 || numbers[k] > number) {
+            fprintf(stderr, "ERROR: --delete-entry: there is no entry %d\n", numbers[k]);
+            return -1;
+        }
+    }
+    return deleted;
+}
+
 static int
 check_core(image_type type, const unsigned char *image, int *owner_out)
 {

@@ -264,10 +264,20 @@ tools_test() {
     if [ $c -eq 1 ] && grep -q "1 block freed" out && cmp -s k.d64 lost.d64; then ok; else bad "--repair of a lost block"; fi
     cp bad.d64 bad0.d64; "$CIT" -q --repair bad.d64 > out 2>&1; c=$?
     if [ $c -eq 2 ] && grep -q "Not repaired" out && cmp -s bad.d64 bad0.d64; then ok; else bad "--repair must refuse a broken chain"; fi
+    # --delete: blocks freed, image clean, -R 1 brings the file back; a
+    # separator line pointing into the directory frees nothing
+    cp k.d64 del.d64; free0=$("$CIT" --json del.d64 | grep -o '"blocks_free": [0-9]*')
+    "$CIT" -q --delete a del.d64 > out 2>&1
+    if grep -q 'Deleted "a"' out && "$CIT" --check del.d64 > /dev/null && [ "$("$CIT" --json del.d64 | grep -o '"blocks_free": [0-9]*')" != "$free0" ]; then ok; else bad "--delete"; fi
+    "$CIT" -q -R 1 del.d64 > /dev/null 2>&1
+    if [ "$("$CIT" --json del.d64 | grep -o '"crc32": "[0-9a-f]*"')" = "$("$CIT" --json k.d64 | grep -o '"crc32": "[0-9a-f]*"')" ]; then ok; else bad "-R after --delete"; fi
+    if "$CIT" -q --delete-entry 99 del.d64 > /dev/null 2>&1; then bad "--delete-entry of a missing entry"; else ok; fi
     # a separator line pointing into the directory is a note, not a problem
     "$CIT" -q -f "#c0#c0#c0" -T DEL -L sep.d64 && "$CIT" -q --poke 18/1:3=18,0 sep.d64
     "$CIT" --check sep.d64 > out 2>&1
     if [ $? -eq 0 ] && grep -q "points into the directory" out; then ok; else bad "--check of directory art pointing into the directory"; fi
+    "$CIT" -q --delete-entry 1 sep.d64 > out 2>&1
+    if grep -q "0 blocks freed" out && "$CIT" --check sep.d64 > /dev/null; then ok; else bad "--delete-entry of a separator line"; fi
     cd .. && rm -rf tt
 }
 tools_test
