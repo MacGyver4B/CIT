@@ -119,7 +119,7 @@
       <button data-cmd="--check {img}">Check</button>
       <button data-cmd="--sums {img}">Checksums</button>
       <button id="validate">Validate</button>
-      <button id="separator" title="Add a separator line (16 x $C0, DEL, 0 blocks), then drag it to its place">Separator</button>
+      <button id="separator" title="Add a separator line (16 x $C0, DEL; 0 blocks, on D80/D82 1 block of its own), then drag it to its place">Separator</button>
       <button id="blockmap" title="Which blocks belong to which file; click a row to mark its blocks">Block map</button>
       <button id="add">Add files…</button>
     </div>
@@ -1036,7 +1036,7 @@ FAT images are limited to 256 MB here.</li>
 <tr><td><code class="ex">--delete-entry 3 disk.d64</code></td><td>Delete entry number 3 (as in the table), e.g. one of several equal names</td></tr>
 <tr><td><code class="ex">--alloc dos -w game.prg disk.d64</code></td><td>Block allocation: <code>cc1541</code>, <code>dos</code> or <code>auto</code></td></tr>
 <tr><td><code class="ex">--rename 3 "new name" disk.d64</code></td><td>New name for entry 3; equal names only for DEL entries</td></tr>
-<tr><td><code class="ex">-f #c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0 -T DEL -N -L disk.d64</code></td><td>A separator line (what the Separator button does)</td></tr>
+<tr><td><code class="ex">-f #c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0#c0 -T DEL -N -L disk.d64</code></td><td>A separator line (what the Separator button does): 0 blocks, pointing to the header; on D80/D82 a block of its own, shown as 1</td></tr>
 <tr><td><code class="ex">--dirmove 5 1 disk.d64</code></td><td>Move entry 5 to the top, the others move down</td></tr>
 <tr><td><code class="ex">--dirpos game.prg 1 disk.d64</code></td><td>Move a directory entry to position 1</td></tr>
 </table>

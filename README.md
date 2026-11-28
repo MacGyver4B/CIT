@@ -249,21 +249,46 @@ cit -n game --alloc auto -w intro.prg -w game.prg --dirpos intro.prg 1 new.d64
   DEL entries: separator lines may all have the same name. Done before
   `--dirmove` and `--delete`, so n is the number of the image as it was.
   In the browser: double click on a name.
-* Separator lines are DEL entries without blocks: `-f` with the name,
-  `-T DEL -L` (`-N` for another one of the same name). The browser makes
-  them with "Separator": 16 x `$C0`, which is a horizontal line in the
-  graphics and the business character set of the PET as well as on the
-  C64, 0 blocks.
-* A closed entry made with `-L` points to the header of the disk (18/0,
-  40/0, 39/0, 76/20), not to 0/0 as with cc1541. The VALIDATE of the
-  drive follows the chain of every closed entry, whatever its type: from
-  the header it runs only through BAM and directory, which are in use
-  anyway; at 0/0 it stops with 66 ILLEGAL TRACK OR SECTOR (DOS 2.1 of the
-  4040 even bends the link of the BAM in memory first, and builds the new
-  BAM in place, so a SAVE after it could overwrite files). Checked in the
-  sources of the 4040, 8250 and 1581 DOS. `--check` reports closed
-  entries at 0/0 as repairable, `--repair` points them to the header,
-  `-V` warns and goes on.
+* Separator lines are DEL entries: `-f` with the name, `-T DEL -L` (`-N`
+  for another one of the same name). The browser makes them with
+  "Separator": 16 x `$C0`, which is a horizontal line in the graphics and
+  the business character set of the PET as well as on the C64.
+* The VALIDATE of the drive follows the chain of every closed entry,
+  whatever its type, so where a separator line points to matters. A
+  closed entry made with `-L` points to the header of the disk (18/0,
+  40/0, 76/20) and shows 0 blocks: from there the chain runs only through
+  BAM and directory, which are in use anyway. cc1541 wrote 0/0, where the
+  VALIDATE stops with 66 ILLEGAL TRACK OR SECTOR (DOS 2.1 of the 4040 even
+  bends the link of the BAM in memory first and builds the new BAM in
+  place).
+* Exception DOS 2.7 (8050, 8250, SFD-1001; D80, D82): its VALIDATE stops
+  with 65 NO BLOCK as soon as a block is marked a second time, and at its
+  end it marks the header chain itself. Any entry pointing into it fails,
+  and so do loop files (two entries for the same blocks). On D80/D82 a
+  closed `-L` entry therefore gets a block of its own and shows 1 block.
+* `--check` reports closed entries at 0/0, and on D80/D82 separator lines
+  pointing into the header chain, as repairable; `--repair` points them to
+  the header or, on D80/D82, gives them a block of their own (if one is
+  free). `-V` warns and goes on. Loop files on D80/D82 get a note and a
+  warning when they are written.
+
+VALIDATE in VICE with the real drive ROMs (true drive emulation), a file,
+a separator line, a file; in no case the image was changed:
+
+| drive (DOS) | separator at 0/0 | to the header | with a block of its own |
+|---|---|---|---|
+| 1541 (2.6), 2031 (2.6) | 66 ILLEGAL TRACK OR SECTOR | 00 OK | - |
+| 4040 (2.1) | 66 ILLEGAL TRACK OR SECTOR | 00 OK | - |
+| 1571 (3.0, 1571 mode) | - | 00 OK | - |
+| 1581 (10) | 66 ILLEGAL TRACK OR SECTOR | 00 OK | - |
+| 8050, 8250 (2.7) | 66 ILLEGAL TRACK OR SECTOR | 65 NO BLOCK 39 0 | 00 OK |
+| D9090 (3.0) | 00 OK | 00 OK | - |
+
+A loop file on the 8250 gives 65 NO BLOCK as well. The D80 of CBM-Command
+2.3 (separators pointing to 39/0, 201 lost blocks) gives 65 NO BLOCK 39 0
+on a real 8050; after `cit --repair` the 8050 says 00 OK and leaves the
+image byte for byte as it is. A 1581 partition made by the 1581 and
+validated by it is read by cit with the same BAM.
 
 Also changed from cc1541: `-V` accepts several entries for the same blocks
 (the start block was overwritten while marking the chain), the filename
@@ -609,8 +634,11 @@ Not released yet
 
 * --rename n name; equal names only for DEL entries.
 * -L: a closed entry points to the header instead of 0/0, as the VALIDATE
-  of the drives stops at 0/0; --check reports such entries, --repair
-  bends them, -V warns and goes on.
+  of the drives stops at 0/0; on D80/D82 (DOS 2.7, whose VALIDATE stops at
+  any block marked twice) it gets a block of its own, shown as 1. --check
+  reports such entries, --repair bends them or gives them a block, -V
+  warns and goes on. Tested with the drives in VICE.
+* -V checks DEL entries with a block of their own like files.
 * 1581 partitions are a reserved range of blocks for --check, --repair,
   -V and --delete; -X and --convert leave them out.
 * The hash check for Krill's loader leaves out DEL entries.

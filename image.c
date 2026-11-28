@@ -1161,10 +1161,26 @@ validate(image_type type, unsigned char* image)
                    follows it and stops there, --repair helps */
                 char name[3 * FILENAMEMAXSIZE + 1];
                 petscii2ascii(image + dirblock + entryOffset + FILENAMEOFFSET, name, FILENAMEMAXSIZE, false);
-                fprintf(stderr, "WARNING: \"%s\" points to 0/0, a VALIDATE of the drive stops there (cit --repair points it to the header)\n", name);
+                fprintf(stderr, "WARNING: \"%s\" points to 0/0, a VALIDATE of the drive stops there (cit --repair %s)\n", name,
+                        (type == IMAGE_D80 || type == IMAGE_D82) ? "gives it a block of its own" : "points it to the header");
                 continue;
             }
-            if (filetype != 0) { /* skip deleted entries */
+            unsigned int et = image[dirblock + entryOffset + FILETRACKOFFSET];
+            int es = image[dirblock + entryOffset + FILESECTOROFFSET];
+            /* a closed DEL entry with a block of its own (a separator line
+               on DOS 2.7) is checked like a file, as the drive's VALIDATE
+               does; one pointing into the directory or the header is
+               directory art */
+            bool del_with_block = filetype == 0 && (image[dirblock + entryOffset + FILETYPEOFFSET] & 0x80)
+                                  && et != 0 && et != (unsigned int)dirtrack(type) && et <= image_num_tracks(type)
+                                  && !is_system_block(type, et, es);
+            if ((type == IMAGE_D80 || type == IMAGE_D82) && filetype == 0 && !del_with_block
+                && (image[dirblock + entryOffset + FILETYPEOFFSET] & 0x80) && et != 0) {
+                char name[3 * FILENAMEMAXSIZE + 1];
+                petscii2ascii(image + dirblock + entryOffset + FILENAMEOFFSET, name, FILENAMEMAXSIZE, false);
+                fprintf(stderr, "WARNING: \"%s\" points into the header chain, the VALIDATE of the 8050/8250 stops with 65 NO BLOCK (cit --repair gives it a block of its own)\n", name);
+            }
+            if (filetype != 0 || del_with_block) { /* skip deleted entries */
                 start_track = image[dirblock + entryOffset + FILETRACKOFFSET];
                 int start_sector = image[dirblock + entryOffset + FILESECTOROFFSET];
                 if (start_track == 0 || start_track > image_num_tracks(type)) {

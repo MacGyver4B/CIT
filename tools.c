@@ -881,6 +881,13 @@ print_findings(const char *title, const finding *list, int n)
     }
 }
 
+/* DOS 2.7 (8050, 8250, SFD-1001): VALIDATE stops at a block marked twice */
+static bool
+dos27(image_type type)
+{
+    return type == IMAGE_D80 || type == IMAGE_D82;
+}
+
 static bool check_quiet;          /* findings are only counted (--repair) */
 static bool check_transwarp;      /* the last check found Transwarp files */
 
@@ -960,8 +967,12 @@ tool_repair(image_type type, unsigned char *image)
         counters += bam_track_free(type, image, t) != before;
     }
     free(owner);
-    /* closed entries without blocks that point to 0/0: to the header */
+    /* closed entries without blocks that point to 0/0: to the header; on
+       DOS 2.7 these and the ones pointing into the header chain get a block
+       of their own (VALIDATE there stops at a block marked twice) */
     int pointers = 0;
+    int own_blocks = 0;
+    int no_room = 0;
     char *blockmap = calloc(image_num_blocks(type), 1);
     if (blockmap == NULL) {
         fprintf(stderr, "ERROR: Memory allocation error\n");
@@ -972,7 +983,45 @@ tool_repair(image_type type, unsigned char *image)
     int offset = 0;
     do {
         unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
-        if ((e[FILETYPEOFFSET] & 0x80) && e[FILETRACKOFFSET] == 0) {
+        int et = e[FILETRACKOFFSET];
+        int es = e[FILESECTOROFFSET];
+        bool closed = e[FILETYPEOFFSET] & 0x80;
+        bool into_system = et != 0 && (et == dirtrack(type) || is_system_block(type, et, es));
+        if (closed && dos27(type) && (et == 0 || ((e[FILETYPEOFFSET] & 7) == FILETYPEDEL && into_system))) {
+            /* the free block nearest to the directory track, as the DOS
+               takes the first block of a file */
+            int nt = 0;
+            int ns = 0;
+            for (int d = 1; d < (int)image_num_tracks(type) && !nt; d++) {
+                for (int side = 0; side < 2 && !nt; side++) {
+                    int tt = dirtrack(type) + (side ? d : -d);
+                    if (tt < 1 || tt > (int)image_num_tracks(type)) {
+                        continue;
+                    }
+                    for (int ss = 0; ss < num_sectors(type, tt); ss++) {
+                        if (is_sector_free(type, image, tt, ss, 0, 0) && !is_system_block(type, tt, ss)) {
+                            nt = tt;
+                            ns = ss;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!nt) {
+                no_room++;
+            } else {
+                unsigned char *blk = image + linear_sector(type, nt, ns) * BLOCKSIZE;
+                memset(blk, 0, BLOCKSIZE);
+                blk[1] = 2;                     /* one data byte, as -L writes it */
+                mark_sector(type, image, nt, ns, 0);
+                e[FILETRACKOFFSET] = (unsigned char)nt;
+                e[FILESECTOROFFSET] = (unsigned char)ns;
+                if ((e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8)) == 0) {
+                    e[FILEBLOCKSLOOFFSET] = 1;
+                }
+                own_blocks++;
+            }
+        } else if (closed && et == 0) {
             e[FILETRACKOFFSET] = (unsigned char)dirtrack(type);
             e[FILESECTOROFFSET] = (unsigned char)header_sector(type);
             pointers++;
@@ -984,7 +1033,13 @@ tool_repair(image_type type, unsigned char *image)
     if (pointers) {
         printf(", %d entr%s from 0/0 to the header", pointers, pointers == 1 ? "y" : "ies");
     }
+    if (own_blocks) {
+        printf(", %d entr%s with a block of its own", own_blocks, own_blocks == 1 ? "y" : "ies");
+    }
     printf(".\n");
+    if (no_room) {
+        printf("No free block for %d entr%s; they stay as they are.\n", no_room, no_room == 1 ? "y" : "ies");
+    }
     check_quiet = true;
     c = check_core(type, image, NULL);
     check_quiet = false;
@@ -1256,7 +1311,8 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             if (!(ft & 0x80)) {
                 nr = add_finding(repairable, nr, "entry %d \"%s\": unclosed file (a VALIDATE deletes it)", number, name);
             } else {
-                nr = add_finding(repairable, nr, "entry %d \"%s\" points to 0/0: a VALIDATE of the drive stops there with 66 ILLEGAL TRACK OR SECTOR (--repair points it to the header)", number, name);
+                nr = add_finding(repairable, nr, "entry %d \"%s\" points to 0/0: a VALIDATE of the drive stops there with 66 ILLEGAL TRACK OR SECTOR (--repair %s)", number, name,
+                                 dos27(type) ? "gives it a block of its own" : "points it to the header");
             }
             continue;
         }
@@ -1265,7 +1321,9 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
         }
         int first = linear_sector(type, t, s);
         if (first >= 0 && owner[first] > 0) {
-            nn = add_finding(notes, nn, "entry %d \"%s\" shares the blocks of entry %d (directory art)", number, name, owner[first]);
+            nn = add_finding(notes, nn, dos27(type)
+                             ? "entry %d \"%s\" shares the blocks of entry %d (directory art; the VALIDATE of the 8050/8250 stops there with 65 NO BLOCK)"
+                             : "entry %d \"%s\" shares the blocks of entry %d (directory art)", number, name, owner[first]);
             continue;
         }
         int n = get_chain(type, image, t, s, chain, nb, seen);
@@ -1277,7 +1335,13 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
                 system_only = owner[linear_sector(type, chain[k].track, chain[k].sector)] < 0;
             }
             if (system_only) {
-                nn = add_finding(notes, nn, "entry %d \"%s\" points into the directory (directory art)", number, name);
+                if (dos27(type) && (ft & 0x80)) {
+                    /* DOS 2.7 marks the header chain itself at the end of
+                       its VALIDATE and stops at a block marked twice */
+                    nr = add_finding(repairable, nr, "entry %d \"%s\" points into the directory: the VALIDATE of the 8050/8250 stops with 65 NO BLOCK (--repair gives it a block of its own)", number, name);
+                } else {
+                    nn = add_finding(notes, nn, "entry %d \"%s\" points into the directory (directory art)", number, name);
+                }
                 continue;
             }
         }

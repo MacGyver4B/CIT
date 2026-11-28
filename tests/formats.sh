@@ -187,7 +187,11 @@ art_test() {
         -f kopie -l spiel -T DEL -N -f "----------------" -L src.d64 > /dev/null 2>&1
     "$CIT" --convert src.d64 dst.d82 > /dev/null 2>&1
     if "$CIT" -V dst.d82 > /dev/null 2>&1; then ok; else bad "directory art: -V failed"; fi
-    if [ "$("$CIT" src.d64 2>/dev/null | sed -n '4,10p')" = "$("$CIT" dst.d82 2>/dev/null | sed -n '4,10p')" ]; then ok; else bad "directory art: listing differs after --convert"; fi
+    "$CIT" --convert src.d64 dst.d81 > /dev/null 2>&1
+    if [ "$("$CIT" src.d64 2>/dev/null | sed -n '4,10p')" = "$("$CIT" dst.d81 2>/dev/null | sed -n '4,10p')" ]; then ok; else bad "directory art: listing differs after --convert"; fi
+    # DOS 2.7 (D82): separator lines get a block of their own, shown as 1
+    # (the VALIDATE of the 8050/8250 stops at the header chain)
+    if [ "$("$CIT" dst.d82 2>/dev/null | grep -c '^1 *"----------------" del')" -eq 3 ] && "$CIT" --check dst.d82 > /dev/null; then ok; else bad "directory art: separator lines on D82"; fi
     # unpacking: entries without blocks as x00 files without data, directory.pet
     # with the listing in PETSCII
     "$CIT" --convert src.d64 out > /dev/null 2>&1
@@ -294,6 +298,14 @@ tools_test() {
     if "$CIT" -q --rename 4 ra.prg lh.d64 > /dev/null 2>&1; then bad "--rename to a name in use"; else ok; fi
     if "$CIT" -q --rename 2 "#c0#c0" lh.d64 > /dev/null 2>&1 && "$CIT" -q --rename 4 "neu#a0name" lh.d64 > /dev/null 2>&1 \
        && "$CIT" --json lh.d64 | grep -q '"name_hex": "4e4555a04e414d45'; then ok; else bad "--rename"; fi
+    # DOS 2.7 (D80/D82): a separator line gets a block of its own, shown as 1;
+    # one pointing into the header chain is repairable, --repair gives it a
+    # block (the VALIDATE of the 8050/8250 stops with 65 NO BLOCK otherwise)
+    "$CIT" -q -f "#c0#c0" -T DEL -L s27.d80
+    if "$CIT" s27.d80 2>/dev/null | grep -q '^1 *"' && "$CIT" --check s27.d80 > /dev/null && "$CIT" -V s27.d80 > /dev/null 2>&1; then ok; else bad "-L on D80: a block of its own"; fi
+    "$CIT" -q --poke 39/1:3=39,0 s27.d80; "$CIT" --check s27.d80 > out; c=$?
+    "$CIT" -q --repair s27.d80 > /dev/null
+    if [ $c -eq 1 ] && grep -q "65 NO BLOCK" out && "$CIT" --check s27.d80 > /dev/null && [ "$("$CIT" --block 39/1 s27.d80 | sed -n 2p | cut -c14-15)" != "27" ]; then ok; else bad "--repair of a separator line on D80"; fi
     # a 1581 partition (3 tracks from 1/0): a reserved range of blocks
     "$CIT" -q -f part -T 133 -L p.d81 && "$CIT" -q --poke 40/3:3=1,0 --poke 40/3:30=120,0 p.d81
     "$CIT" --check p.d81 > out; c=$?

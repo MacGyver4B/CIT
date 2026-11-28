@@ -144,8 +144,9 @@ usage(void)
     printf("              the next file. Not applicable for Transwarp files.\n");
     printf("-L            Add dir entry without writing file, requires a filename given\n");
     printf("              with -f. A closed entry points to the header (a VALIDATE of\n");
-    printf("              the drive stops at 0/0), an open one (-O) to 0/0. Separator\n");
-    printf("              line: -f with the name, -T DEL -L (-N for another one).\n");
+    printf("              the drive stops at 0/0), an open one (-O) to 0/0; on D80/D82\n");
+    printf("              (DOS 2.7) a closed one gets a block of its own, shown as 1.\n");
+    printf("              Separator line: -f with the name, -T DEL -L (-N for another).\n");
     printf("-l filename   Write loop file (an additional dir entry) to existing file to\n");
     printf("              disk. Wildcards * and ? are supported. Set filename with -f.\n");
     printf("-N            Force creation of a new directory entry, even if a file with the\n");
@@ -979,6 +980,29 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
     int lastMinTrack = 1;
     bool transwarp_bootfile_fits_on_dir_track = false;
     int *allocation_order = NULL;
+
+    /* DOS 2.7 (8050, 8250, SFD-1001): its VALIDATE stops with 65 NO BLOCK
+       when a block is marked a second time, so an entry without a file
+       cannot point into the header chain as on the other drives (VALIDATE
+       marks that chain itself at the end); it gets a block of its own,
+       shown as 1 block (tested with the drives in VICE) */
+    static unsigned char empty_block_data[1] = { 0 };
+    if (type == IMAGE_D80 || type == IMAGE_D82) {
+        for (int i = 0; i < num_files; i++) {
+            if (files[i].loop_file) {
+                fprintf(stderr, "WARNING: Loop file: the VALIDATE of the 8050/8250 stops at blocks shared by two entries (65 NO BLOCK)\n");
+            }
+            if (files[i].no_file && (files[i].filetype & 0x80)) {
+                files[i].no_file = false;
+                files[i].has_data = true;
+                files[i].data = empty_block_data;
+                files[i].data_size = 1;
+                if (files[i].nrSectorsShown <= 0) {
+                    files[i].nrSectorsShown = 1;
+                }
+            }
+        }
+    }
 
     if (num_files > 0) {
         /* make sure the first file already takes first sector per track into account */

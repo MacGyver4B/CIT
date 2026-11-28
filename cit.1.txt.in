@@ -168,7 +168,7 @@ a new one.
   Write the given value as file size in blocks to the directory for the next file. Not applicable for Transwarp files.
 
 *-L*::
-  Add dir entry without writing file, requires a filename given with -f. A closed entry points to the header (a VALIDATE of the drive stops at 0/0), an open one (-O) to 0/0. Separator line: -f with the name, -T DEL -L (-N for another one).
+  Add dir entry without writing file, requires a filename given with -f. A closed entry points to the header (a VALIDATE of the drive stops at 0/0), an open one (-O) to 0/0; on D80/D82 (DOS 2.7) a closed one gets a block of its own, shown as 1. Separator line: -f with the name, -T DEL -L (-N for another).
 
 *-l filename*::
   Write loop file (an additional dir entry) to existing file to disk. Wildcards \* and ? are supported. Set filename with -f.
