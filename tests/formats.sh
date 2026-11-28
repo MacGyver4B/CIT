@@ -191,8 +191,9 @@ art_test() {
     # unpacking: entries without blocks as x00 files without data, directory.pet
     # with the listing in PETSCII
     "$CIT" --convert src.d64 out > /dev/null 2>&1
-    # (an x00 file without data is just its 26 byte header)
-    if [ "$(wc -c < "out/001_----------------.d00")" -eq 26 ] && grep -q "99   " out/directory.pet; then ok; else bad "directory art: unpacking"; fi
+    # (an x00 file without data is just its 26 byte header; LC_ALL=C: the BSD
+    # grep of macOS gives up on PETSCII bytes in a UTF-8 locale)
+    if [ "$(wc -c < "out/001_----------------.d00")" -eq 26 ] && LC_ALL=C grep -q "99   " out/directory.pet; then ok; else bad "directory art: unpacking"; fi
     "$CIT" -m --convert out back.d64 > /dev/null 2>&1
     if [ "$("$CIT" back.d64 2>/dev/null | grep -c '"----------------" del')" -eq 3 ] && ! "$CIT" back.d64 2>/dev/null | grep -q directory; then ok; else bad "directory art: packing"; fi
     # --dirpos swaps two entries, the blocks stay
