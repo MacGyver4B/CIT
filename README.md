@@ -637,7 +637,7 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
 
 ## Version history ##
 
-Not released yet
+v0.2 (November 2026)
 
 * --rename n name; equal names only for DEL entries.
 * -L: a closed entry points to the header instead of 0/0, as the VALIDATE

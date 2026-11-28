@@ -25,7 +25,7 @@
 #ifndef CIT_H
 #define CIT_H
 
-#define VERSION "0.1" /* CIT, based on cc1541 4.2 */
+#define VERSION "0.2" /* CIT, based on cc1541 4.2 */
 
 #define _CRT_SECURE_NO_WARNINGS /* avoid security warnings for MSVC */
 

@@ -18,7 +18,7 @@ mandir ?= $(prefix)/share/man
 
 INSTALL ?= install
 
-VERSION := $(shell grep 'define VERSION' cit.c | cut -d\" -f2)
+VERSION := $(shell grep 'define VERSION' cit.h | cut -d\" -f2)
 
 CIT_SRC := Makefile transwarp\ v0.84.prg transwarp\ v0.86.prg $(wildcard *.c *.h *.in LICENSE* README* fatfs/*)
 
