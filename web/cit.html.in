@@ -440,7 +440,7 @@ async function showImage(name) {
         const list = checked.has(e.number) ? shownEntries.filter(x => checked.has(x.number)) : [e];
         dragged = { img: name, entries: list };
         ev.dataTransfer.setData("application/x-cit-entry", e.name_hex);
-        ev.dataTransfer.effectAllowed = "copy";
+        ev.dataTransfer.effectAllowed = "copyMove";
       });
       tr.addEventListener("dragend", () => { dragged = null; });
     }
@@ -539,7 +539,7 @@ function showTrash() {
     b.onclick = () => restoreItems([item], item.src);
     td.appendChild(b); tr.appendChild(td);
     tr.draggable = true;
-    tr.addEventListener("dragstart", ev => { dragged = { trash: [item] }; ev.dataTransfer.setData("application/x-cit-entry", item.e.name_hex); ev.dataTransfer.effectAllowed = "copy"; });
+    tr.addEventListener("dragstart", ev => { dragged = { trash: [item] }; ev.dataTransfer.setData("application/x-cit-entry", item.e.name_hex); ev.dataTransfer.effectAllowed = "copyMove"; });
     tr.addEventListener("dragend", () => { dragged = null; });
     t.appendChild(tr);
   });
