@@ -562,6 +562,51 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
 
 ## Version history ##
 
+v0.1 (CIT, after the rework of cc1541 4.2, November 2026)
+
+* Renamed to CIT (Commodore Image Tools), program cit; the source is
+  split into modules, the formats are described in one table.
+* New formats: D64 for 2031/4040 (-D d40), D80 (8050), D82 (8250,
+  SFD-1001), D9060 and D9090 hard disks (D90/D60); -D selects the format.
+  2 character disk id with the DOS version of the format (D41 keeps the
+  free 5 characters of cc1541).
+* --alloc dos allocates blocks exactly like the drive's DOS (byte
+  identical to the real drives in VICE), --alloc auto plans the layout;
+  cc1541 stays the default for D41 and Transwarp.
+* REL files in every format, with side sectors and super side sector,
+  byte identical to the drives in VICE.
+* --convert copies all files of an image or a folder: into another
+  image (also another format) or into a folder of P00/S00/U00/R00 files
+  and back, directory art included; directory.pet holds the listing.
+* -XA extracts with conversion: BASIC as listing, SEQ as text, REL as
+  CSV, only where the way back gives the same bytes; -w and --convert
+  take these files back. Options for character set, line end, CSV
+  separator and $00.
+* --basic list/crunch/versions: own BASIC tokenizer instead of petcat,
+  BASIC 1, 2, 4, 3.5, 7.0, 7.1 and PET 2001 LRE, more versions from a
+  token file; lines are linked as the ROM does.
+* Directory: --dirpos swaps entries, --dirmove moves them, --delete and
+  --delete-entry scratch files as the drive does.
+* Looking into images: --check (problems, repairable, notes), --repair
+  (the BAM anew, as VALIDATE), --diff, --layout, --block, --poke, --json.
+* --sums: CRC32, CRC-16 (XMODEM, CCITT-FALSE, ARC), XOR, the CBM ROM
+  checksum with ROM hints, sums, MD5, SHA-1; also for any file such as
+  ROM dumps.
+* Images of SD cards and USB sticks (FAT up to 32 GB): --sd-new, -info,
+  -dir, -put, -get (with --clean), -mkdir, -del; --sd-mount through
+  OSFMount; --sd-list, --sd-read and --sd-write for real cards (Windows,
+  Linux).
+* Settings in cit.ini (--config).
+* -V accepts several entries for the same blocks; the filename hash
+  check for Krill's loader only runs on D41 images; -X skips separator
+  lines pointing into the directory.
+* The browser version (make web, online at
+  https://macgyver4b.github.io/CIT/): the same C code as WebAssembly,
+  with view, extract, add, copy between images, reorder, trash and a
+  command line.
+* Build workflow for Windows, Linux and macOS; tests for every format
+  (tests/formats.sh) and make compare against cc1541 4.2.
+
 v4.2
 
 * -X switch added to allow extraction of files from images. For
