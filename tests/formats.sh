@@ -415,7 +415,7 @@ xa_test() {
     done
     # a wrong line link (the ROM links anew on LOAD): listed, but -XA keeps PRG
     python3 -c "import sys; d=bytearray(open('h.prg','rb').read()); d[2]^=0x08; sys.stdout.buffer.write(d)" > w.prg 2> /dev/null || cp h.prg w.prg
-    if "$CIT" --basic list w.prg 2>/dev/null | grep -q 'goto10'; then ok; else bad "--basic list with a wrong line link"; fi
+    if "$CIT" --basic list w.prg 2>/dev/null | grep -q 'goto 10'; then ok; else bad "--basic list with a wrong line link"; fi
     if command -v petcat > /dev/null; then
         petcat -w2 -o hp.prg -- h.txt
         cmp -s h.prg hp.prg && ok || bad "the tokenizer must give the same bytes as petcat"

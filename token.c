@@ -514,7 +514,7 @@ next_line(const unsigned char *d, int size, unsigned int la, int o, bool *link_o
     while (i < size && d[i] != 0) {
         i++;
     }
-    if (i >= size || i - (o + 4) > 255) {
+    if (i >= size) {
         return -1;
     }
     *link_ok = (unsigned int)(d[o] | (d[o + 1] << 8)) == la + (unsigned int)(i + 1) - 2;
