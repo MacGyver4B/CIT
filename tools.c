@@ -1077,7 +1077,6 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
     /* directory chain */
     int dt = dirtrack(type);
     int ds = first_dir_sector(type);
-    int dirblocks = 0;
     memset(seen, 0, nb);
     while (dt != 0) {
         int b = linear_sector(type, dt, ds);
@@ -1091,7 +1090,6 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
         }
         seen[b] = 1;
         owner[b] = -1;
-        dirblocks++;
         dt = image[b * BLOCKSIZE];
         ds = image[b * BLOCKSIZE + 1];
     }

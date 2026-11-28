@@ -1019,7 +1019,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
 
     ts_block **plan = NULL;
     if (alloc_mode == ALLOC_AUTO) {
-        int *num_blocks = calloc(num_files, sizeof(int));
+        int *num_blocks = calloc(num_files > 0 ? (size_t)num_files : 1, sizeof(int));
         if (num_blocks == NULL) {
             fprintf(stderr, "ERROR: Memory allocation error\n");
             exit(-1);
