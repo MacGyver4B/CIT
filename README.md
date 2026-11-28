@@ -27,7 +27,8 @@ available; version 4.2 is preserved here unchanged as the first commit
 `doc/index.html` is the original HTML documentation of cc1541; both
 describe cc1541, not CIT.
 
-The code was written with the help of an AI (Claude).
+CIT by Stefan (MacGyver4B); the code was written with the help of an AI
+(Claude).
 
 **Building**: `make` and `make check` (Linux, macOS, MinGW); the GitHub
 Actions workflow "build" (started by hand) builds and tests Windows,
