@@ -813,10 +813,15 @@ repair_structure(image_type type, unsigned char *image)
                 continue;
             }
             int first = blk(t, s);
+            bool closing = close[i * DIRENTRIESPERBLOCK + k];
             if (first >= 0 && owner[first] != 0) {
+                if (closing) {
+                    say(e, number, "unclosed and shares blocks with another file: deleted");
+                    e[FILETYPEOFFSET] = 0;
+                    set_blocks(e, 0);
+                }
                 continue;                      /* directory art */
             }
-            bool closing = close[i * DIRENTRIESPERBLOCK + k];
             if ((ft & 7) == FILETYPEREL && (ft & 0x80)) {
                 repair_rel(e, number);
                 continue;
@@ -836,6 +841,7 @@ repair_structure(image_type type, unsigned char *image)
                     untake(t, s, number);
                     say(e, number, "unclosed and shares blocks with another file: deleted");
                     e[FILETYPEOFFSET] = 0;
+                    set_blocks(e, 0);
                 } else {
                     char what[64];
                     snprintf(what, sizeof what, "unclosed but complete: closed with %d blocks", n);
