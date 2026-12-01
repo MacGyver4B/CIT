@@ -414,14 +414,33 @@ after them.
   to the entry alone are freed: a loop file or a separator line pointing
   into the directory frees nothing. `--delete-entry n` deletes entry n (the
   number of `--json` and `--check`), for several entries of the same name.
-* `--repair` - makes the BAM anew from the files, as a VALIDATE of the
-  drive does: lost blocks are freed, blocks in use marked, the counters
-  corrected; closed entries at 0/0 are pointed to the header (D80/D82:
-  given a block of their own, as separator lines into the header chain),
-  the format specifier and double sided flag in the header set. Only when
-  `--check` finds nothing but repairable things (otherwise it changes
-  nothing and exits with 2); unclosed files are kept, the drive would
-  delete them. Can come before `-V -w ...` in one call.
+* `--repair` - repairs the image like a VALIDATE of the drive, with the
+  same rules as the `V` command of NODISKEMU-pico (concept in the
+  docufolder, `nodiskemu/validate-repair.md`):
+  - a bad link, a loop or a chain that runs into blocks already used is
+    cut: the last good block gets the link 0/$FF, the block count is
+    corrected; the entry that comes first in the directory keeps shared
+    blocks. An entry whose first block is impossible stays as DEL on the
+    header. A loop or bad link in the directory ends the directory there.
+  - an unclosed file (`*`) is closed if its chain is complete, every block
+    allocated in the BAM and no closed file has the same name (an
+    interrupted `@:` replace); otherwise it is deleted, as the drive
+    always does.
+  - REL files: broken side sectors are built anew from the data chain, a
+    broken data chain is linked anew from the side sectors; with both
+    broken the data become USR (record length kept in the entry), the
+    side sectors DEL under the same name, and data blocks the side
+    sectors still list a numbered USR `NAME.2`.
+  - then the BAM is made anew: lost blocks freed, blocks in use marked,
+    counters corrected; closed entries at 0/0 point to the header (D80/D82:
+    a block of their own, as separator lines into the header chain), the
+    format specifier and double sided flag in the header set.
+  Directory art (entries without blocks, entries into the directory,
+  entries sharing the first block of another one) is left alone; only
+  Transwarp images are refused. Can come before `-V -w ...` in one call.
+* `--forensic` - `--repair`, and chains of blocks that are allocated in
+  the BAM but belong to no file are kept as DEL entries `lost.1`,
+  `lost.2` ... instead of being freed.
 * `--json` - format, header, blocks free, every entry (type, flags, size,
   crc32, blocks) and free blocks per track, for scripts or a GUI
 
@@ -657,6 +676,15 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
   entry as separator.
 
 ## Version history ##
+
+v0.3 (in progress)
+
+* --repair repairs the structure too, with the rules of V in
+  NODISKEMU-pico: chains cut at bad links, loops and cross-links, unclosed
+  files closed or deleted, REL side sectors or data chain rebuilt from the
+  good one (both broken: USR + DEL + NAME.2); directory loops ended.
+  Before, it refused everything beyond the BAM and kept unclosed files.
+* --forensic keeps lost chains as DEL entries lost.1, lost.2 ...
 
 v0.2 (November 2026)
 

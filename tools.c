@@ -901,9 +901,9 @@ tool_check(image_type type, const unsigned char *image)
     return check_core(type, image, NULL);
 }
 
-/* --repair: the BAM made anew from the blocks in use, as a VALIDATE of the
-   drive; only when --check finds nothing but repairable things. Unclosed
-   files are kept (the drive would delete them). Returns 0 if the image is
+/* --repair: chains, unclosed files and REL files brought in order
+   (repair.c), then the BAM made anew from the blocks in use, as a VALIDATE
+   of the drive. Returns 0 if the image is
    clean afterwards, 1 if there was nothing to do, 2 if it was refused. */
 int
 tool_repair(image_type type, unsigned char *image)
@@ -917,10 +917,22 @@ tool_repair(image_type type, unsigned char *image)
     check_quiet = true;
     int c = check_core(type, image, owner);
     check_quiet = false;
-    if (c == 0) {
+    if (c == 0 && !repair_forensic) {
         printf("Nothing to repair.\n");
         free(owner);
         return 1;
+    }
+    if (!check_transwarp) {
+        /* chains, unclosed files, REL index first (repair.c), then the BAM */
+        int structural = repair_structure(type, image);
+        check_quiet = true;
+        c = check_core(type, image, owner);
+        check_quiet = false;
+        if (c == 0 && structural == 0) {
+            printf("Nothing to repair.\n");
+            free(owner);
+            return 1;
+        }
     }
     if (c == 2 || check_transwarp) {
         printf("Not repaired: %s\n", check_transwarp

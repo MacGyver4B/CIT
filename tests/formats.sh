@@ -262,13 +262,22 @@ tools_test() {
     if "$CIT" --diff k.d64 bad.d64 > out 2>&1; then bad "--diff must report the change"; else grep -q "block chain broken" out && ok || bad "--diff output"; fi
     if "$CIT" --json k.d64 | grep -q '"crc32": "93aaf669"'; then ok; else bad "--json"; fi
     # --repair: a lost block (track 30 sector 0 used in the BAM) is freed again,
-    # the image is the same as before; a broken chain is refused
+    # the image is the same as before; a broken chain is cut (as V of
+    # NODISKEMU-pico does), the image is clean afterwards
     cp k.d64 lost.d64 && "$CIT" -q --poke 18/0:120=17,0xfe lost.d64
     "$CIT" --check lost.d64 > /dev/null; c=$?
     "$CIT" -q --repair lost.d64 > out 2>&1
     if [ $c -eq 1 ] && grep -q "1 block freed" out && cmp -s k.d64 lost.d64; then ok; else bad "--repair of a lost block"; fi
     cp bad.d64 bad0.d64; "$CIT" -q --repair bad.d64 > out 2>&1; c=$?
-    if [ $c -eq 2 ] && grep -q "Not repaired" out && cmp -s bad.d64 bad0.d64; then ok; else bad "--repair must refuse a broken chain"; fi
+    if [ $c -eq 0 ] && grep -q "chain cut after" out && "$CIT" --check bad.d64 > /dev/null; then ok; else bad "--repair cuts a broken chain"; fi
+    # an unclosed but complete file is closed, a deleted entry whose blocks
+    # are still allocated becomes LOST.1 with --forensic
+    cp k.d64 open.d64 && "$CIT" -q --poke 18/1:2=0x02 open.d64
+    "$CIT" -q --repair open.d64 > out 2>&1
+    if grep -q "unclosed but complete" out && "$CIT" --check open.d64 > /dev/null; then ok; else bad "--repair closes a complete unclosed file"; fi
+    cp k.d64 gone.d64 && "$CIT" -q --poke 18/1:2=0 gone.d64
+    "$CIT" -q --forensic gone.d64 > out 2>&1
+    if grep -q 'kept as DEL "lost.1"' out && "$CIT" --check gone.d64 > /dev/null; then ok; else bad "--forensic keeps lost chains"; fi
     # --delete: blocks freed, image clean, -R 1 brings the file back; a
     # separator line pointing into the directory frees nothing
     cp k.d64 del.d64; free0=$("$CIT" --json del.d64 | grep -o '"blocks_free": [0-9]*')

@@ -91,7 +91,10 @@ images, GEOS files, used blocks of no file, error tables.
   Report everything that is wrong: problems (data at risk), repairable things, notes. Exit code 0 clean, 1 repairable, 2 problems. -V is the same check.
 
 *--repair*::
-  Make the BAM anew from the files, as a VALIDATE of the drive (frees lost blocks, marks used ones, corrects counters; also entries at 0/0, separator lines on D80/D82, header bytes); only if --check finds nothing worse. Unclosed files are kept.
+  Repair like a VALIDATE of the drive: bad links, loops and cross-linked chains are cut (0/$FF), unclosed files closed if complete (else deleted), REL files rebuilt from their good chain (both broken: data USR, side sectors DEL), then the BAM made anew (also entries at 0/0, separators on D80/D82, header bytes). The same rules as V of NODISKEMU-pico.
+
+*--forensic*::
+  --repair, and chains of blocks allocated in the BAM but used by no file are kept as DEL entries lost.1, lost.2 ...
 
 *--diff other*::
   Compare with another image: header, directory, file contents and layout, BAM, used blocks (free blocks and the buffer rest behind a file end are ignored). Exit code 1 if they differ.

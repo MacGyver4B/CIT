@@ -769,7 +769,8 @@ async function validateImage(img) {
     ask("Only repairable things are wrong. Repair them like a VALIDATE of the drive? Only the copy here changes; download it afterwards.",
         "Repair", async () => { await run(["--repair", img]); await run(["-V", img]); });
   } else if (r.code === 2) {
-    log("There are problems beyond repair (see above); cit does not repair them by itself.\n", "err");
+    ask("There are problems beyond the BAM (see above). Repair them? Broken chains are cut, incomplete unclosed files deleted, REL files rebuilt where one chain is good. Only the copy here changes; download it afterwards.",
+        "Repair", async () => { await run(["--repair", img]); await run(["-V", img]); });
   }
 }
 /* questions are asked in the page: confirm() and prompt() are blocked in
@@ -1015,7 +1016,8 @@ FAT images are limited to 256 MB here.</li>
 <tr><td><code class="ex">--block 18/0 disk.d64</code></td><td>Hex dump of one block (track/sector)</td></tr>
 <tr><td><code class="ex">--sums disk.d64</code></td><td>Checksums of every file: CRC32, CRC-16, CBM ROM sum, MD5, SHA-1 …</td></tr>
 <tr><td><code class="ex">--sums kernal.bin basic.bin</code></td><td>The same for any files, e.g. ROM dumps</td></tr>
-<tr><td><code class="ex">--repair disk.d64</code></td><td>Make the BAM anew from the files, as a VALIDATE of the drive; only if Check finds nothing worse</td></tr>
+<tr><td><code class="ex">--repair disk.d64</code></td><td>Repair like a VALIDATE of the drive: broken chains cut, unclosed files closed if complete (else deleted), REL files rebuilt from their good chain, then the BAM made anew</td></tr>
+<tr><td><code class="ex">--forensic disk.d64</code></td><td>--repair, and lost chains (allocated, but no file) kept as DEL entries lost.1, lost.2 ...</td></tr>
 <tr><td><code class="ex">-a disk.d64</code></td><td>Options that would make the same directory (directory art)</td></tr>
 </table>
 

@@ -411,6 +411,8 @@ bool tool_poke(image_type type, unsigned char *image, const char *arg);
 int tool_diff(image_type type, const unsigned char *image, const char *other_path);
 int tool_check(image_type type, const unsigned char *image);
 int tool_repair(image_type type, unsigned char *image);
+int repair_structure(image_type type, unsigned char *image);
+extern bool repair_forensic;
 bool tool_rename(image_type type, unsigned char *image, int number, const char *newname);
 int tool_delete(image_type type, unsigned char *image, char **patterns, int num_patterns, const int *numbers, int num_numbers);
 void tool_json(image_type type, const unsigned char *image);

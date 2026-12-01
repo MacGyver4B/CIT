@@ -85,10 +85,14 @@ usage(void)
     printf("--check       Report everything that is wrong: problems (data at risk),\n");
     printf("              repairable things, notes. Exit code 0 clean, 1 repairable,\n");
     printf("              2 problems. -V is the same check.\n");
-    printf("--repair      Make the BAM anew from the files, as a VALIDATE of the drive\n");
-    printf("              (frees lost blocks, marks used ones, corrects counters; also\n");
-    printf("              entries at 0/0, separator lines on D80/D82, header bytes);\n");
-    printf("              only if --check finds nothing worse. Unclosed files are kept.\n");
+    printf("--repair      Repair like a VALIDATE of the drive: bad links, loops and\n");
+    printf("              cross-linked chains are cut (0/$FF), unclosed files closed if\n");
+    printf("              complete (else deleted), REL files rebuilt from their good\n");
+    printf("              chain (both broken: data USR, side sectors DEL), then the BAM\n");
+    printf("              made anew (also entries at 0/0, separators on D80/D82, header\n");
+    printf("              bytes). The same rules as V of NODISKEMU-pico.\n");
+    printf("--forensic    --repair, and chains of blocks allocated in the BAM but used\n");
+    printf("              by no file are kept as DEL entries lost.1, lost.2 ...\n");
     printf("--diff other  Compare with another image: header, directory, file contents\n");
     printf("              and layout, BAM, used blocks (free blocks and the buffer rest\n");
     printf("              behind a file end are ignored). Exit code 1 if they differ.\n");
@@ -2271,6 +2275,9 @@ main(int argc, char* argv[])
             modified = 1;
         } else if (strcmp(argv[j], "--repair") == 0) {
             do_repair = true;
+        } else if (strcmp(argv[j], "--forensic") == 0) {
+            do_repair = true;
+            repair_forensic = true;
             tool_only = true;
         } else if (strcmp(argv[j], "--diff") == 0) {
             if (argc < j + 2) {
