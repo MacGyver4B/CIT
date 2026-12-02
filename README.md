@@ -175,6 +175,14 @@ as far as the way back gives the very same bytes:
 | REL | `name[rs64].rel` | CSV `name[rs64].csv`, one line per record |
 | USR | `name.usr` | `name.usr` |
 
+File names (`-X`, `-XA`, and read back by `--convert`/`-w`): the same rules
+as NODISKEMU-pico without x00. Unshifted letters become a-z, shifted ones
+A-Z; every PETSCII character without an exact counterpart in a file name
+is written as `{$xx}` with its code, never replaced by a similar looking
+character: graphics, Shift-Space, pound, arrows, `" * , / : < = > ? \ |`,
+`[` (so that a `[rs64]` tag stays unique) and a blank or dot at the start
+or end. `a/b` becomes `a{$2F}b.seq`, and the way back gives the same bytes.
+
 Text: letters, digits, punctuation and space become ASCII (lowercase/
 uppercase character set, `--charset upper` for the other one), CR is the
 line end, every other byte is written as `{0xFF}`. PETSCII has no `{`, so
@@ -678,6 +686,9 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
 ## Version history ##
 
 v0.3 (in progress)
+
+* -X/-XA name files with {$xx} escapes (as NODISKEMU-pico) instead of
+  #xx, shifted letters as A-Z; --convert and -w read {$xx} back.
 
 * --repair repairs the structure too, with the rules of V in
   NODISKEMU-pico: chains cut at bad links, loops and cross-links, unclosed

@@ -261,6 +261,13 @@ tools_test() {
     if [ $? -eq 2 ] && grep -q "invalid block 99/1" out; then ok; else bad "--check of a broken chain"; fi
     if "$CIT" --diff k.d64 bad.d64 > out 2>&1; then bad "--diff must report the change"; else grep -q "block chain broken" out && ok || bad "--diff output"; fi
     if "$CIT" --json k.d64 | grep -q '"crc32": "93aaf669"'; then ok; else bad "--json"; fi
+    # -X names: {$xx} for characters without a FAT counterpart, shifted
+    # letters as A-Z; --convert reads them back to the same PETSCII names
+    rm -rf xn && mkdir xn && printf 'hi\r' > xn/d1
+    (cd xn && "$CIT" -q -f 'a/b' -T SEQ -w d1 -f 'sp #5e#5c' -T USR -w d1 -f '#c1b' -T SEQ -w d1 t.d64 && "$CIT" -q -X '*' t.d64 >/dev/null 2>&1)
+    if [ -f 'xn/a{$2F}b.seq' ] && [ -f 'xn/sp {$5E}{$5C}.usr' ] && [ -f xn/Ab.seq ]; then ok; else bad "-X {\$xx} names"; fi
+    mkdir -p xn/back && cp xn/*.seq xn/*.usr xn/back/ && "$CIT" -q --convert xn/back xn/b.d64 >/dev/null 2>&1
+    if [ "$("$CIT" --json xn/t.d64 | grep -o '"name_hex": "[0-9a-f]*"' | sort)" = "$("$CIT" --json xn/b.d64 | grep -o '"name_hex": "[0-9a-f]*"' | sort)" ]; then ok; else bad "{\$xx} names back"; fi
     # --repair: a lost block (track 30 sector 0 used in the BAM) is freed again,
     # the image is the same as before; a broken chain is cut (as V of
     # NODISKEMU-pico does), the image is clean afterwards

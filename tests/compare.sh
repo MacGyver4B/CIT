@@ -15,7 +15,9 @@
 # disk name changed from "cc1541" to "cit", so every case sets -n; a closed
 # entry made with -L points to the header instead of 0/0, so the -L case
 # uses -O (an open entry keeps 0/0); -V alone is now --check, with its
-# report instead of "CBM DOS validation passed", so no case calls it alone.
+# report instead of "CBM DOS validation passed", so no case calls it alone;
+# -X writes names with {$xx} escapes and shifted letters as A-Z (as
+# NODISKEMU-pico) instead of #xx, so the -X case uses unshifted names.
 
 REF=${1:-cc1541-4.2}
 NEW=$(cd "$(dirname "${2:-./cit}")" && pwd)/$(basename "${2:-./cit}")
@@ -69,7 +71,7 @@ P $N2A -f AAA -w big.prg -f BBB -w big.prg x.d71
 P $N2A -c -f AAA -w big.prg -c -f BBB -w big.prg x.d71
 P $N3D -f AAA -w big.prg -f BBB -w small.prg x.d81
 P $N -f AAA -w mid.prg -f BBB -w small.prg x.d64; P -v x.d64; P -a x.d64
-P $N -f AAA -w mid.prg -f BBB -w small.prg x.d64; P -X AAA x.d64; P -X 'B*' x.d64
+P $N -f aaa -w mid.prg -f bbb -w small.prg x.d64; P -X aaa x.d64; P -X 'b*' x.d64
 P $N -f AAA -w mid.prg -f BBB -w small.prg x.d64; P -p 18,1,2,zero.bin x.d64; P -R 1 x.d64
 P $N3D -f AAA -w mid.prg -f BBB -w small.prg x.d81; P -m -p 40,3,2,zero.bin x.d81; P -m -R 3 x.d81
 P $N -U 1 -f ABC#c1#c2 -w small.prg x.d64

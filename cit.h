@@ -263,6 +263,8 @@ extern int dir_error;
 unsigned char a2p(unsigned char a);
 char* petscii2ascii(const unsigned char* petscii, char* ascii, int len, bool slash);
 void ascii2petscii(const unsigned char* ascii, unsigned char* petscii, int len);
+char* petscii2fatname(const unsigned char* petscii, char* out, int len);
+void fatname2petscii(const char* ascii, unsigned char* petscii, int len);
 void print_filename_with_escapes(const unsigned char* petscii, int len);
 int pstrlen(const unsigned char* string);
 void pputnum(unsigned char* string, unsigned int num);

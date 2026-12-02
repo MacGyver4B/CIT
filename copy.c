@@ -691,7 +691,7 @@ add_files_from_folder(const char *folder, imagefile *files, int *num_files,
             /* plain files as -X and -XA write them (name.prg/.seq/.usr,
                name[rsNN].rel, .bas/.txt/.csv); anything else is a PRG with
                the whole file name */
-            char cbmname[3 * FILENAMEMAXSIZE + 16];
+            char cbmname[5 * FILENAMEMAXSIZE + 16];
             int t;
             int rl;
             unsigned char *conv;
@@ -709,7 +709,7 @@ add_files_from_folder(const char *folder, imagefile *files, int *num_files,
                 free(data);
                 data = conv;
             }
-            ascii2petscii((unsigned char *)cbmname, fi->pfilename, FILENAMEMAXSIZE);
+            fatname2petscii(cbmname, fi->pfilename, FILENAMEMAXSIZE);
             fi->filetype = 0x80 | t;
             fi->record_length = rl;
             fi->data = data;
@@ -759,7 +759,7 @@ convert_written_files(imagefile *files, int num_files)
             fprintf(stderr, "ERROR: Could not read %s\n", local);
             return -1;
         }
-        char cbmname[3 * FILENAMEMAXSIZE + 16];
+        char cbmname[5 * FILENAMEMAXSIZE + 16];
         int t, rl, out_size;
         unsigned char *out;
         if (convert_local_file(base, local, data, (int)size, cbmname, sizeof cbmname, &t, &rl, &out, &out_size) < 0) {
@@ -776,7 +776,7 @@ convert_written_files(imagefile *files, int num_files)
         fi->filetype = (fi->filetype & 0xf0) | t;
         fi->record_length = rl;
         if (fi->name_from_local) {
-            ascii2petscii((unsigned char *)cbmname, fi->pfilename, FILENAMEMAXSIZE);
+            fatname2petscii(cbmname, fi->pfilename, FILENAMEMAXSIZE);
         }
     }
     return 0;
@@ -803,7 +803,7 @@ write_extracted(const char *name, const void *data, size_t size)
 static void
 extract_converted(const char *afilename, int filetype, int record_length, const unsigned char *data, int size)
 {
-    char name[3 * FILENAMEMAXSIZE + 64];
+    char name[5 * FILENAMEMAXSIZE + 64];
     char *text = NULL;
     size_t len = 0;
     if (filetype == FILETYPEPRG) {
@@ -877,10 +877,10 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
                 continue;
             }
             found = true;
-            char afilename[3 * FILENAMEMAXSIZE + 16]; /* hex escapes, extension, 0 */
-            petscii2ascii(filename, afilename, FILENAMEMAXSIZE, false);
+            char afilename[5 * FILENAMEMAXSIZE + 16]; /* {$xx} escapes, extension, 0 */
+            petscii2fatname(filename, afilename, FILENAMEMAXSIZE);
             filetype &= 7;
-            char name[3 * FILENAMEMAXSIZE + 32];
+            char name[5 * FILENAMEMAXSIZE + 32];
             if (filetype == FILETYPEREL) {
                 /* the record length is part of the file, the side sectors are not */
                 snprintf(name, sizeof name, "%s[rs%d].rel", afilename, image[dirblock + 0x17]);

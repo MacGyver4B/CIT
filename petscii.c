@@ -440,3 +440,73 @@ print_filename(FILE *file, unsigned char* pfilename)
     }
     putc('\"', file);
 }
+
+/*
+ * File names without x00 header, the same rules as NODISKEMU-pico: every
+ * PETSCII character without an exact counterpart in a FAT name is written
+ * as {$xx} (never replaced by a similar looking one): graphics, $A0, pound,
+ * arrows, the characters FAT forbids (" * , / : < = > ? and \ |), "[" (so a
+ * [rsNN] tag stays unique) and a blank or dot at the start or end.
+ * Unshifted letters become a-z, shifted ones A-Z.
+ */
+static int
+fat_char_ok(unsigned char c)
+{
+    if ((c >= 'A' && c <= 'Z') || (c >= 0xc1 && c <= 0xda) || c == ']') {
+        return 1;
+    }
+    return c >= 32 && c <= 63 && strchr("\"*,/\\:=?<>|", c) == NULL;
+}
+
+char*
+petscii2fatname(const unsigned char* petscii, char* out, int len)
+{
+    while (len > 0 && petscii[len - 1] == 0xa0) {
+        len--;
+    }
+    int o = 0;
+    for (int i = 0; i < len; i++) {
+        unsigned char c = petscii[i];
+        if (fat_char_ok(c) && !((i == 0 || i == len - 1) && (c == ' ' || c == '.'))) {
+            if (c >= 'A' && c <= 'Z') {
+                c += 32;
+            } else if (c >= 0xc1 && c <= 0xda) {
+                c -= 128;
+            }
+            out[o++] = (char)c;
+        } else {
+            o += sprintf(out + o, "{$%02X}", c);
+        }
+    }
+    out[o] = 0;
+    return out;
+}
+
+static int
+hexval(int c)
+{
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    c = toupper(c);
+    return (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
+}
+
+/* the way back, filled up with Shift-Space to len */
+void
+fatname2petscii(const char* ascii, unsigned char* petscii, int len)
+{
+    int pos = 0;
+    const unsigned char *a = (const unsigned char *)ascii;
+    while (*a != 0 && pos < len) {
+        if (a[0] == '{' && a[1] == '$' && hexval(a[2]) >= 0 && hexval(a[3]) >= 0 && a[4] == '}') {
+            petscii[pos++] = (unsigned char)(hexval(a[2]) * 16 + hexval(a[3]));
+            a += 5;
+        } else {
+            petscii[pos++] = a2p(*a++);
+        }
+    }
+    while (pos < len) {
+        petscii[pos++] = FILENAMEEMPTYCHAR;
+    }
+}
