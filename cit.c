@@ -269,7 +269,7 @@ basename(const unsigned char* path)
 static void
 wipe_file(image_type type, unsigned char* image, imagefile* file)
 {
-    int b = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+    int b = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
 
     if (is_transwarp_file(image, b)) {
         int start_track;
@@ -352,8 +352,8 @@ create_dir_entries(image_type type, unsigned char* image, imagefile* files, int 
         }
 
         if(file->force_new) {
-            new_dir_slot(type, image, dir_sector_interleave, shadowdirtrack, &file->direntryindex, &file->direntrysector, &file->direntryoffset, files);
-        } else if (find_dir_slot(type, image, file->pfilename, dir_sector_interleave, shadowdirtrack, &file->direntryindex, &file->direntrysector, &file->direntryoffset, files)) {
+            new_dir_slot(type, image, dir_sector_interleave, shadowdirtrack, &file->direntryindex, &file->direntrytrack, &file->direntrysector, &file->direntryoffset, files);
+        } else if (find_dir_slot(type, image, file->pfilename, dir_sector_interleave, shadowdirtrack, &file->direntryindex, &file->direntrytrack, &file->direntrysector, &file->direntryoffset, files)) {
             if (nooverwrite) {
                 fprintf(stderr, "ERROR: Filename exists on disk image already and -o was set\n");
                 exit(-1);
@@ -363,7 +363,7 @@ create_dir_entries(image_type type, unsigned char* image, imagefile* files, int 
             num_overwritten_files++;
         }
 
-        int file_entry_offset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+        int file_entry_offset = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
         image[file_entry_offset + FILETYPEOFFSET] = file->filetype & 0xff;
         if (verbose && (file->filetype & FILETYPETRANSWARPMASK)) {
             printf(" [Transwarp]");
@@ -454,6 +454,7 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
                     existing_files[num_files].track = track;
                     existing_files[num_files].sector = sector;
                     existing_files[num_files].direntryindex = num_files;
+                    existing_files[num_files].direntrytrack = t;
                     existing_files[num_files].direntrysector = s;
                     existing_files[num_files].direntryoffset = o;
                     existing_files[num_files].nrSectors = numsectors;
@@ -929,7 +930,9 @@ print_directory(image_type type, unsigned char* image, int blocks_free)
     printf("\"");
     print_petscii(bam + get_header_offset(type), 16);
     printf("\" ");
-    print_petscii(bam + get_id_offset(type), 5);
+    unsigned char sid[5];
+    shown_id(type, bam, sid);
+    print_petscii(sid, 5);
     reverse_print_off();
 
     if (verbose) {
@@ -1122,7 +1125,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                 file->track = 0;
                 file->sector = 0;
             }
-            int entryOffset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+            int entryOffset = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
             ts_set(type, image + entryOffset + FILETRACKOFFSET, file->track, file->sector);
             image[entryOffset + FILEBLOCKSLOOFFSET] = file->nrSectorsShown & 255;
             image[entryOffset + FILEBLOCKSHIOFFSET] = file->nrSectorsShown >> 8;
@@ -1185,7 +1188,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                     fprintf(stderr, "ERROR: REL file %s needs a record length (1-254)\n", file->alocalname);
                     exit(-1);
                 }
-                int entryOffset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+                int entryOffset = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
                 int blocks = rel_write(type, image, image + entryOffset, filedata, fileSize, file->record_length,
                                        (plan != NULL) ? plan[file - files] : NULL);
                 file->nrSectors = blocks;
@@ -1500,7 +1503,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
             }
 
             /* update directory entry */
-            int entryOffset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+            int entryOffset = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
             ts_set(type, image + entryOffset + FILETRACKOFFSET, file->track, file->sector);
 
             if (file->filetype & FILETYPETRANSWARPMASK) {
@@ -1634,7 +1637,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                 exit(-10);
             }
 
-            int b = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+            int b = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
             image[b + FILETRACKOFFSET] = transwarp_boot_track;
             image[b + FILESECTOROFFSET] = transwarp_boot_sector;
         }
@@ -1652,7 +1655,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
             if (file->loop_target > 0) {
                 /* points to a file written in this run (--convert): its own entry */
                 imagefile *target = files + file->loop_target - 1;
-                b = linear_sector(type, dirtrack(type), target->direntrysector) * BLOCKSIZE + target->direntryoffset;
+                b = linear_sector(type, target->direntrytrack, target->direntrysector) * BLOCKSIZE + target->direntryoffset;
                 found = true;
             } else if (find_existing_file(type, image, file->plocalname, &index, &track, &sector, &offset)) {
                 b = linear_sector(type, track, sector) * BLOCKSIZE + offset;
@@ -1664,7 +1667,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                 file->nrSectors = image[b + FILEBLOCKSLOOFFSET] + (image[b + FILEBLOCKSHIOFFSET] << 8);
 
                 /* update directory entry */
-                b = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
+                b = linear_sector(type, file->direntrytrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
                 ts_set(type, image + b + FILETRACKOFFSET, file->track, file->sector);
 
                 if (file->nrSectorsShown == -1) {
@@ -1721,7 +1724,7 @@ convert_to_commandline(image_type type, unsigned char* image)
     unsigned int bam = linear_sector(type, dirtrack(type), header_sector(type)) * BLOCKSIZE;
     print_filename_with_escapes(image + bam + get_header_offset(type), FILENAMEMAXSIZE);
     printf("\" -i \"");
-    print_filename_with_escapes(image + bam + get_id_offset(type), 5);
+    print_filename_with_escapes(image + bam + get_id_offset(type), id_len(type));
     printf("\" ");
 
     int ds = first_dir_sector(type);
@@ -2527,18 +2530,14 @@ main(int argc, char* argv[])
     /* the same extension for two formats (VICE): .d90 for the D9060 and
        the D9090, .d82 for the 8250 and the 8280; an existing image tells
        by its size */
-    if (type == IMAGE_D60 || type == IMAGE_D90 || type == IMAGE_D82 || type == IMAGE_D8280) {
+    {
         struct stat st;
-        if (stat(imagepath, &st) == 0) {
-            static const image_type same_ext[][2] = {
-                { IMAGE_D60, IMAGE_D90 }, { IMAGE_D82, IMAGE_D8280 }
-            };
-            for (int k = 0; k < 2; k++) {
-                for (int m = 0; m < 2; m++) {
-                    if ((type == same_ext[k][0] || type == same_ext[k][1])
-                        && (long)st.st_size == (long)image_size(same_ext[k][m])) {
-                        type = same_ext[k][m];
-                    }
+        if (type != IMAGE_D64 && stat(imagepath, &st) == 0 && (long)st.st_size != (long)image_size(type)) {
+            for (int k = 0; k < IMAGE_NUM_TYPES; k++) {
+                if (strcmp(fmt((image_type)k)->ext, fmt(type)->ext) == 0
+                    && (long)st.st_size == (long)image_size((image_type)k)) {
+                    type = (image_type)k;
+                    break;
                 }
             }
         }
@@ -2717,7 +2716,7 @@ main(int argc, char* argv[])
         return -1;
     }
 
-    if(shadowdirtrack > image_num_tracks(type) || (int)shadowdirtrack == dirtrack(type) || (fmt(type)->second_bam_track && (int)shadowdirtrack == fmt(type)->second_bam_track)) {
+    if(shadowdirtrack > image_num_tracks(type) || (shadowdirtrack && (int)shadowdirtrack == dirtrack(type)) || (fmt(type)->second_bam_track && (int)shadowdirtrack == fmt(type)->second_bam_track)) {
         fprintf(stderr, "ERROR: Invalid shadow directory track\n");
         return -1;
     }
@@ -2905,12 +2904,29 @@ main(int argc, char* argv[])
     /* Apply patches */
     apply_patches(type, image, patches, num_patches);
 
-    /* Create directory entries */
-    create_dir_entries(type, image, files, num_files, dir_sector_interleave, shadowdirtrack, nooverwrite);
+    bool any_loop = false;
+    for (int i = 0; i < num_files; i++) {
+        any_loop |= files[i].loop_file;
+    }
+    if (hddos(type) && alloc_mode == ALLOC_DOS && !any_loop) {
+        /* HD-DOS takes a new directory block from the same allocation as
+           the data, when the file that needs it is opened: one file after
+           the other, directory entry first */
+        int all = num_files;
+        for (int i = 0; i < all; i++) {
+            num_files = 1;
+            create_dir_entries(type, image, files + i, 1, dir_sector_interleave, shadowdirtrack, nooverwrite);
+            write_files(type, image, files + i, 1, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy, NULL);
+        }
+        num_files = all;
+    } else {
+        /* Create directory entries */
+        create_dir_entries(type, image, files, num_files, dir_sector_interleave, shadowdirtrack, nooverwrite);
 
-    /* Write files and mark sectors in BAM */
-    write_files(type, image, files, num_files, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy,
-                (dirpos == 1) ? dirpos_name : NULL);
+        /* Write files and mark sectors in BAM */
+        write_files(type, image, files, num_files, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy,
+                    (dirpos == 1) ? dirpos_name : NULL);
+    }
 
     if (dirpos > 0 && !swap_dir_entries(type, image, dirpos_name, dirpos)) {
         return -1;

@@ -36,7 +36,7 @@ alloc_mode_t alloc_mode = ALLOC_CC1541;
 int
 dos_free_blocks(image_type type, const unsigned char *image, int track)
 {
-    if (track == dirtrack(type) || track == fmt(type)->second_bam_track) {
+    if ((track == dirtrack(type) && !hddos(type)) || track == fmt(type)->second_bam_track) {
         return 0;
     }
     return bam_track_free(type, image, track);
@@ -65,6 +65,9 @@ dos_first_block(image_type type, const unsigned char *image, int *track, int *se
     if (dos30(type)) {
         return dos30_first_block(type, image, track, sector);
     }
+    if (hddos(type)) {
+        return hd_first_block(type, image, track, sector);
+    }
 
     int dt = dirtrack(type);
     for (int r = 1; ; r++) {
@@ -91,6 +94,9 @@ dos_next_block(image_type type, const unsigned char *image, int *track, int *sec
 {
     if (dos30(type)) {
         return dos30_next_block(type, image, track, sector, increment);
+    }
+    if (hddos(type)) {
+        return hd_next_block(type, image, track, sector);
     }
     int dt = dirtrack(type);
     int t = *track;
@@ -141,6 +147,9 @@ next_sector_on(image_type type, const unsigned char *image, int track, int s)
 {
     if (dos30(type)) {
         return dos30_next_on_track(type, image, track, s, fmt(type)->file_interleave);
+    }
+    if (hddos(type)) {
+        return hd_next_on_track(type, image, track, s);
     }
     s += fmt(type)->file_interleave;
     int n = num_sectors(type, track);

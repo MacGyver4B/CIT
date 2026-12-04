@@ -288,6 +288,40 @@ d67_test() {
 }
 d67_test
 
+# HD-DOS (8061/8062 floppy, 8070 hard disk): empty images byte identical to
+# VICE (c1541 d61/d62/d68), blocks free, files with --alloc dos in the same
+# blocks as VICE writes them (checked block by block, the second directory
+# block included; only buffer rests differ), REL files, round trips
+hddos_test() {
+    rm -rf hdd && mkdir hdd && cd hdd || exit 2
+    args=""
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        head -c $((i * 1700)) /dev/zero | tr '\000' "$(printf "\\$(printf %o $((64 + i)))")" > f$i
+        args="$args -f f$i -w f$i"
+    done
+    head -c 200000 /dev/zero | tr '\000' 'Z' > big
+    head -c 3000 /dev/urandom > a; head -c 100000 /dev/urandom > b; printf 'x,1\r\ny,2\r\n' > 'c[rs20].rel'
+    for m in "8061 d61 4007377244 3106 2760911374" "8062 d62 3554311673 6215 3660822590" "8070 d68 2672814147 32747 2762515804"; do
+        set -- $m
+        "$CIT" --image-type "$1" -n test -i ab e > /dev/null 2>&1
+        if [ -f "e.$2" ] && [ "$(cksum < "e.$2" | cut -d' ' -f1)" = "$3" ]; then ok; else bad "$1: empty image differs from VICE"; fi
+        if "$CIT" "e.$2" | grep -q "^$4 blocks free"; then ok; else bad "$1: blocks free"; fi
+        # shellcheck disable=SC2086
+        "$CIT" -q --image-type "$1" -n test -i ab --alloc dos $args -f big -w big "d.$2" > /dev/null 2>&1
+        if [ "$(cksum < "d.$2" | cut -d' ' -f1)" = "$5" ]; then ok; else bad "$1: --alloc dos differs from the DOS"; fi
+        for alloc in cc1541 dos auto; do
+            rm -f "t.$2" && rm -rf x && mkdir x
+            "$CIT" --image-type "$1" --alloc $alloc -n t -f a -w a -f b -w b -w 'c[rs20].rel' "t.$2" > /dev/null 2>&1
+            if "$CIT" -V "t.$2" > /dev/null 2>&1 && "$CIT" --check "t.$2" > /dev/null 2>&1; then ok; else bad "$1 $alloc: -V or --check failed"; fi
+            (cd x && "$CIT" -X '*' "../t.$2" > /dev/null 2>&1)
+            if cmp -s x/a.prg a && cmp -s x/b.prg b && [ -f 'x/c[rs20].rel' ]; then ok; else bad "$1 $alloc: contents differ"; fi
+        done
+        rm -f "e.$2" "d.$2" "t.$2"
+    done
+    cd .. && rm -rf hdd
+}
+hddos_test
+
 # the tools: --sums, --layout, --block/--poke, --diff, --check, --json
 tools_test() {
     rm -rf tt && mkdir tt && cd tt || exit 2

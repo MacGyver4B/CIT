@@ -152,6 +152,7 @@ typedef struct {
     unsigned char        plocalname[FILENAMEMAXSIZE]; /* loop file in PETSCII */
     unsigned char        pfilename[FILENAMEMAXSIZE];  /* disk file name in PETSCII */
     int                  direntryindex;
+    int                  direntrytrack;        /* track of the directory block (HD-DOS: anywhere) */
     int                  direntrysector;
     int                  direntryoffset;
     int                  sectorInterleave;
@@ -207,6 +208,12 @@ typedef enum {
     IMAGE_D90,                  /* D9090 hard disk (DOS 3.0), 6 heads */
     IMAGE_D8280,                /* 8280 8" floppy (DOS 3.0), 2 sides */
     IMAGE_D67,                  /* 2040/3040 (DOS 1) */
+    IMAGE_D61,                  /* 8061 8" floppy (HD-DOS), 1 side */
+    IMAGE_D62,                  /* 8062 8" floppy (HD-DOS), 2 sides */
+    IMAGE_D68,                  /* 8070 hard disk (HD-DOS), 4 surfaces */
+    IMAGE_D68_1,                /* 8070 disk images with 1-3 surfaces */
+    IMAGE_D68_2,
+    IMAGE_D68_3,
     IMAGE_NUM_TYPES
 } image_type;
 
@@ -219,7 +226,7 @@ typedef enum {
  * zone[]: sectors per track, valid up to and including last_track. Tracks
  * count from 1. The zones of a double sided image cover both sides.
  */
-#define MAXZONES 8
+#define MAXZONES 20
 
 /* the DOS family of a format: what its BAM, header and allocation look like */
 typedef enum {
@@ -243,6 +250,7 @@ typedef struct {
     int dir_interleave;         /* default interleave of directory sectors */
     int header_offset;          /* disk name in the header sector */
     int id_offset;              /* disk id (5 bytes incl. dos type) */
+    int id_len;                 /* bytes of the id field, 0 = 5 (HD-DOS: id and DOS volume id, 3) */
     unsigned char dos_type;     /* format byte at offset 2, 0 = not checked */
     int second_bam_track;       /* 1571: BAM of the second side (track 53), 0 = none */
     int file_interleave;        /* DOS sector increment for files (SECINC) */
@@ -348,6 +356,9 @@ const char *rel_check_index(image_type type, const unsigned char *image, const u
 int rel_index_count(image_type type, int data_blocks);
 int rel_write(image_type type, unsigned char *image, unsigned char *entry, const unsigned char *data, int size,
               int record_length, const ts_block *plan);
+bool rel_pair_get(image_type type, const unsigned char *p, int *track, int *sector);
+void rel_write_index(image_type type, unsigned char *image, unsigned char *entry, const ts_block *db, int data_blocks,
+                     const ts_block *ss, int nss, ts_block sss, int record_length);
 
 /* config.c: cit.ini */
 typedef struct {
@@ -496,8 +507,27 @@ void bam_entry(image_type type, int track, int sector, int *count, int *bitmap, 
 bool swap_dir_entries(image_type type, unsigned char *image, const unsigned char *pname, int position);
 bool move_dir_entry(image_type type, unsigned char *image, int from, int to);
 int bam_track_free(image_type type, const unsigned char *image, int track);
+void bam_bit_set(image_type type, unsigned char *image, int track, int sector, bool free);
+bool bam_recount(image_type type, unsigned char *image, int track);
 int header_sector(image_type type);
 bool dos30(image_type type);
+
+int id_len(image_type type);
+void shown_id(image_type type, const unsigned char *header, unsigned char *out);
+bool hddos(image_type type);
+
+/* hddos.c: HD-DOS (8061/8062, 8070) */
+int hd_bam_blocks(image_type type);
+bool hd_is_free(image_type type, const unsigned char *image, int track, int sector);
+void hd_set(image_type type, unsigned char *image, int track, int sector, bool free);
+int hd_track_free(image_type type, const unsigned char *image, int track);
+bool hd_is_system_block(image_type type, int track, int sector);
+void hd_format(image_type type, unsigned char *image);
+bool hd_first_block(image_type type, const unsigned char *image, int *track, int *sector);
+bool hd_next_block(image_type type, const unsigned char *image, int *track, int *sector);
+int hd_next_on_track(image_type type, const unsigned char *image, int track, int sector);
+void hd_fix_lrc(image_type type, unsigned char *image);
+int hd_bad_lrc(image_type type, const unsigned char *image);
 
 /* dos30.c: DOS 3.0 (D9060/D9090, 8280) */
 int dos30_bam_blocks(image_type type);
@@ -533,8 +563,8 @@ void initialize_directory(image_type type, unsigned char* image, unsigned char* 
 bool next_dir_entry(image_type type, const unsigned char* image, int *track, int *sector, int *offset, char *blockmap);
 bool match_filename(const unsigned char *pattern, const unsigned char *filename);
 bool find_existing_file(image_type type, unsigned char* image, unsigned char* filename, int *index, int *track, int *sector, int *offset);
-void new_dir_slot(image_type type, unsigned char* image, int dir_sector_interleave, int shadowdirtrack, int *index, int *dirsector,  int *entry_offset, imagefile files[]);
-bool find_dir_slot(image_type type, unsigned char* image, unsigned char* filename, int dir_sector_interleave, int shadowdirtrack, int *index, int *dirsector,  int *entry_offset, imagefile files[]);
+void new_dir_slot(image_type type, unsigned char* image, int dir_sector_interleave, int shadowdirtrack, int *index, int *dirtrk, int *dirsector,  int *entry_offset, imagefile files[]);
+bool find_dir_slot(image_type type, unsigned char* image, unsigned char* filename, int dir_sector_interleave, int shadowdirtrack, int *index, int *dirtrk, int *dirsector,  int *entry_offset, imagefile files[]);
 int count_blocks(image_type type, unsigned char *image, unsigned int track, int sector);
 void mark_sector_chain(image_type type, unsigned char *image, char* atab, unsigned int track, int sector, unsigned int last_track, int last_sector, int mark);
 int validate_sector_chain(image_type type, unsigned char* image, char* atab, unsigned int track, int sector, unsigned int *last_track, int *last_sector);

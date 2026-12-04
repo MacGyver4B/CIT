@@ -317,8 +317,7 @@ index_data(const unsigned char *e, ts_block *data, int max)
         int last = link_is_end(T, ss) ? link_last(T, ss) : 255;
         for (int p = SS_FIRST_DATA; p + 1 <= last && n < max; p += 2) {
             int dt, ds;
-            pair(ss + p, &dt, &ds);
-            if (dt == no_track(T)) {
+            if (!rel_pair_get(T, ss + p, &dt, &ds)) {
                 break;
             }
             data[n].track = dt;
@@ -355,8 +354,8 @@ index_sane(const unsigned char *e, int *ndata)
         }
         int last = link_is_end(T, ss) ? link_last(T, ss) : 255;
         for (int p = SS_FIRST_DATA; p + 1 <= last; p += 2) {
-            int dt, ds;
-            pair(ss + p, &dt, &ds);
+            int dt = no_track(T), ds = 0;
+            rel_pair_get(T, ss + p, &dt, &ds);
             int b = blk(dt, ds);
             if (b < 0 || seen[b] || owner[b] != 0) {
                 ok = false;
@@ -566,41 +565,7 @@ rel_rebuild_index(rel_rebuild *rb)
         }
     }
     int reclen = e[0x17];
-    for (int j = 0; j < nss; j++) {
-        unsigned char *b = block(ss[j].track, ss[j].sector);
-        memset(b, 0, BLOCKSIZE);
-        int first = j * SS_DATA_BLOCKS;
-        int count = rb->ndata - first;
-        if (count > SS_DATA_BLOCKS) {
-            count = SS_DATA_BLOCKS;
-        }
-        if (j + 1 < nss) {
-            link_set(T, b, ss[j + 1].track, ss[j + 1].sector);
-        } else {
-            link_set_end(T, b, SS_FIRST_DATA + 2 * count - 1);
-        }
-        b[2] = j % 6;
-        b[3] = reclen;
-        int group = j / 6;
-        for (int g = 0; g < 6 && group * 6 + g < nss; g++) {
-            ts_set(T, b + 4 + 2 * g, ss[group * 6 + g].track, ss[group * 6 + g].sector);
-        }
-        for (int k = 0; k < count; k++) {
-            ts_set(T, b + SS_FIRST_DATA + 2 * k, rb->data[first + k].track, rb->data[first + k].sector);
-        }
-    }
-    if (super) {
-        unsigned char *b = block(sss.track, sss.sector);
-        memset(b, 0, BLOCKSIZE);
-        link_set(T, b, ss[0].track, ss[0].sector);
-        b[2] = SSS_ID;
-        for (int g = 0; g * 6 < nss; g++) {
-            ts_set(T, b + 3 + 2 * g, ss[g * 6].track, ss[g * 6].sector);
-        }
-        ts_set(T, e + REL_SS_TRACK, sss.track, sss.sector);
-    } else {
-        ts_set(T, e + REL_SS_TRACK, ss[0].track, ss[0].sector);
-    }
+    rel_write_index(T, I, e, rb->data, rb->ndata, ss, nss, sss, reclen);
     set_blocks(e, rb->ndata + nss + (super ? 1 : 0));
     say(e, rb->number, "REL side sectors built anew from the data chain");
 }

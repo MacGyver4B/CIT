@@ -44,6 +44,50 @@ valid_ts(image_type type, int t, int s)
     return block_valid(type, t, s);
 }
 
+/*
+ * The index on HD-DOS (DOS_8060_REC: OPNWCH, NEWSS, ADDREL; the DOS clears
+ * the buffers to $FF): the block pointers of a side sector (group table
+ * and data blocks) are track, sector with $FF $FF for none; the super side
+ * sector links to the first side sector as sector, track and lists the
+ * groups from byte 3 as sector, track with $FF for none.  The other DOSes
+ * use track, sector everywhere and 0 for none.
+ */
+
+/* a block pointer of a side sector; false if empty */
+bool
+rel_pair_get(image_type type, const unsigned char *p, int *track, int *sector)
+{
+    if (hddos(type) ? (p[0] == 0xff && p[1] == 0xff) : p[0] == 0) {
+        return false;
+    }
+    *track = p[0];
+    *sector = sector_index(type, *track, p[1]);
+    return true;
+}
+
+/* a group of the super side sector */
+static void
+sss_pair_get(image_type type, const unsigned char *p, int *track, int *sector)
+{
+    if (hddos(type)) {
+        *track = (p[0] == 0xff) ? no_track(type) : p[1];
+        *sector = sector_index(type, p[1], p[0]);
+        return;
+    }
+    ts_get(type, p, track, sector);
+}
+
+static void
+sss_pair_set(image_type type, unsigned char *p, int track, int sector)
+{
+    if (hddos(type)) {
+        p[0] = sector_code(type, track, sector);
+        p[1] = track;
+        return;
+    }
+    ts_set(type, p, track, sector);
+}
+
 /* index blocks of the REL file whose directory entry is at entry (offset 0
    = the 2 link bytes of the directory block for the first entry, like
    everywhere in cit): super side sector first, then the side sectors in
@@ -111,8 +155,8 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
         }
         int last = link_is_end(type, ss) ? link_last(type, ss) : 255;
         for (int p = SS_FIRST_DATA; p + 1 <= last; p += 2) {
-            int lt, ls;
-            ts_get(type, ss + p, &lt, &ls);
+            int lt = no_track(type), ls = 0;
+            rel_pair_get(type, ss + p, &lt, &ls);
             if (lt != t || ls != s) {
                 return "side sector does not match the data blocks";
             }
@@ -135,13 +179,60 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
         }
         for (int g = 0; first_ss + g * SS_PER_GROUP < n; g++) {
             const ts_block *ss = &index[first_ss + g * SS_PER_GROUP];
-            ts_get(type, sss + 3 + 2 * g, &lt, &ls);
+            sss_pair_get(type, sss + 3 + 2 * g, &lt, &ls);
             if (lt != ss->track || ls != ss->sector) {
                 return "super side sector does not match the side sector groups";
             }
         }
     }
     return NULL;
+}
+
+/* side sectors and super side sector for the data blocks db, and the
+   directory entry (first data block, index, record length) */
+void
+rel_write_index(image_type type, unsigned char *image, unsigned char *entry, const ts_block *db, int data_blocks,
+                const ts_block *ss, int nss, ts_block sss, int record_length)
+{
+    unsigned char fill = hddos(type) ? 0xff : 0;
+    for (int j = 0; j < nss; j++) {
+        unsigned char *b = image + linear_sector(type, ss[j].track, ss[j].sector) * BLOCKSIZE;
+        memset(b, 0, BLOCKSIZE);
+        memset(b + 4, fill, BLOCKSIZE - 4);
+        int first = j * SS_DATA_BLOCKS;
+        int count = data_blocks - first;
+        if (count > SS_DATA_BLOCKS) {
+            count = SS_DATA_BLOCKS;
+        }
+        if (j + 1 < nss) {
+            link_set(type, b, ss[j + 1].track, ss[j + 1].sector);
+        } else {
+            link_set_end(type, b, SS_FIRST_DATA + 2 * count - 1);
+        }
+        b[2] = j % SS_PER_GROUP;
+        b[3] = record_length;
+        int group = j / SS_PER_GROUP;
+        for (int g = 0; g < SS_PER_GROUP && group * SS_PER_GROUP + g < nss; g++) {
+            ts_set(type, b + 4 + 2 * g, ss[group * SS_PER_GROUP + g].track, ss[group * SS_PER_GROUP + g].sector);
+        }
+        for (int k = 0; k < count; k++) {
+            ts_set(type, b + SS_FIRST_DATA + 2 * k, db[first + k].track, db[first + k].sector);
+        }
+    }
+    if (rel_has_super_side_sector(type)) {
+        unsigned char *b = image + linear_sector(type, sss.track, sss.sector) * BLOCKSIZE;
+        memset(b, fill, BLOCKSIZE);
+        link_set(type, b, ss[0].track, ss[0].sector);
+        b[2] = SSS_ID;
+        for (int g = 0; g * SS_PER_GROUP < nss; g++) {
+            sss_pair_set(type, b + 3 + 2 * g, ss[g * SS_PER_GROUP].track, ss[g * SS_PER_GROUP].sector);
+        }
+        ts_set(type, entry + REL_SS_TRACK, sss.track, sss.sector);
+    } else {
+        ts_set(type, entry + REL_SS_TRACK, ss[0].track, ss[0].sector);
+    }
+    ts_set(type, entry + FILETRACKOFFSET, db[0].track, db[0].sector);
+    entry[REL_RECORD_LENGTH] = record_length;
 }
 
 /* number of index blocks (side sectors and super side sector) for n data blocks */
@@ -262,14 +353,14 @@ rel_split_plan(image_type type, const ts_block *plan, int data_blocks, ts_block 
  */
 int
 rel_write(image_type type, unsigned char *image, unsigned char *entry, const unsigned char *data, int size,
-          int record_length, const ts_block *plan)
+          int record_length, const ts_block *plan_in)
 {
     int data_blocks = (size + BLOCKSIZE - BLOCKOVERHEAD - 1) / (BLOCKSIZE - BLOCKOVERHEAD);
     if (data_blocks == 0) {
         data_blocks = 1;
     }
     int nss = rel_index_count(type, data_blocks) - (rel_has_super_side_sector(type) ? 1 : 0);
-    if (nss > 126 * SS_PER_GROUP || (!rel_has_super_side_sector(type) && nss > SS_PER_GROUP)) {
+    if (nss > (hddos(type) ? 91 : 126) * SS_PER_GROUP || (!rel_has_super_side_sector(type) && nss > SS_PER_GROUP)) {
         fprintf(stderr, "ERROR: REL file too large for this format (%d blocks)\n", data_blocks);
         exit(-1);
     }
@@ -279,6 +370,29 @@ rel_write(image_type type, unsigned char *image, unsigned char *entry, const uns
     if (db == NULL || ss == NULL) {
         fprintf(stderr, "ERROR: Memory allocation error\n");
         exit(-1);
+    }
+    /* HD-DOS keeps REL blocks track + 1 in a byte: on an 8070 disk the
+       last cylinder (255) cannot hold them */
+    int top = image_num_tracks(type);
+    bool keep_top = hddos(type) && top == 255;
+    const ts_block *plan = plan_in;
+    if (plan != NULL && keep_top) {
+        for (int i = 0; i < data_blocks + rel_index_count(type, data_blocks); i++) {
+            if (plan[i].track == top) {
+                plan = NULL;
+                break;
+            }
+        }
+    }
+    unsigned char held[MAXSECTORS];
+    int nheld = 0;
+    if (plan == NULL && keep_top) {
+        for (int s = 0; s < num_sectors(type, top); s++) {
+            if (is_sector_free(type, image, top, s, 0, 0)) {
+                mark_sector(type, image, top, s, 0);
+                held[nheld++] = s;
+            }
+        }
     }
     if (plan != NULL) {
         rel_split_plan(type, plan, data_blocks, db, ss, &sss);
@@ -294,6 +408,9 @@ rel_write(image_type type, unsigned char *image, unsigned char *entry, const uns
     } else if (!rel_allocate_dos(type, image, data_blocks, db, ss, &sss)) {
         fprintf(stderr, "ERROR: Disk full, REL file (%d blocks)\n", data_blocks + rel_index_count(type, data_blocks));
         exit(-1);
+    }
+    for (int i = 0; i < nheld; i++) {
+        mark_sector(type, image, top, held[i], 1);
     }
 
     /* data blocks */
@@ -320,50 +437,7 @@ rel_write(image_type type, unsigned char *image, unsigned char *entry, const uns
         }
     }
 
-    /* side sectors */
-    for (int j = 0; j < nss; j++) {
-        unsigned char *b = image + linear_sector(type, ss[j].track, ss[j].sector) * BLOCKSIZE;
-        memset(b, 0, BLOCKSIZE);
-        int first = j * SS_DATA_BLOCKS;
-        int count = data_blocks - first;
-        if (count > SS_DATA_BLOCKS) {
-            count = SS_DATA_BLOCKS;
-        }
-        if (j + 1 < nss) {
-            link_set(type, b, ss[j + 1].track, ss[j + 1].sector);
-        } else {
-            link_set_end(type, b, SS_FIRST_DATA + 2 * count - 1);
-        }
-        b[2] = j % SS_PER_GROUP;
-        b[3] = record_length;
-        int group = j / SS_PER_GROUP;
-        for (int g = 0; g < SS_PER_GROUP && group * SS_PER_GROUP + g < nss; g++) {
-            ts_set(type, b + 4 + 2 * g, ss[group * SS_PER_GROUP + g].track, ss[group * SS_PER_GROUP + g].sector);
-        }
-        for (int k = 0; k < count; k++) {
-            ts_set(type, b + SS_FIRST_DATA + 2 * k, db[first + k].track, db[first + k].sector);
-        }
-    }
-
-    /* super side sector */
-    if (rel_has_super_side_sector(type)) {
-        unsigned char *b = image + linear_sector(type, sss.track, sss.sector) * BLOCKSIZE;
-        memset(b, 0, BLOCKSIZE);
-        link_set(type, b, ss[0].track, ss[0].sector);
-        b[2] = SSS_ID;
-        for (int g = 0; g * SS_PER_GROUP < nss; g++) {
-            ts_set(type, b + 3 + 2 * g, ss[g * SS_PER_GROUP].track, ss[g * SS_PER_GROUP].sector);
-        }
-    }
-
-    /* directory entry */
-    ts_set(type, entry + FILETRACKOFFSET, db[0].track, db[0].sector);
-    if (rel_has_super_side_sector(type)) {
-        ts_set(type, entry + REL_SS_TRACK, sss.track, sss.sector);
-    } else {
-        ts_set(type, entry + REL_SS_TRACK, ss[0].track, ss[0].sector);
-    }
-    entry[REL_RECORD_LENGTH] = record_length;
+    rel_write_index(type, image, entry, db, data_blocks, ss, nss, sss, record_length);
     int blocks = data_blocks + rel_index_count(type, data_blocks);
     free(db);
     free(ss);

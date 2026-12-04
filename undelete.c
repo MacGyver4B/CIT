@@ -227,10 +227,10 @@ add_wild_to_dir(image_type type, unsigned char* image, char* atab, imagefile fil
                 char marker = atab[b] == FILESTART ? 0 : '<';
                 unsigned char name[17];
                 name[0] = 0xa0;
-                int dir_index, dir_sector, dir_offset;
+                int dir_index, dir_track, dir_sector, dir_offset;
                 atab[b] = ALLOCATED;
-                new_dir_slot(type, image, fmt(type)->dir_interleave, 0, &dir_index, &dir_sector, &dir_offset, files); /* TODO: handle full directory more gracefully */
-                int db = linear_sector(type, dirtrack(type), dir_sector);
+                new_dir_slot(type, image, fmt(type)->dir_interleave, 0, &dir_index, &dir_track, &dir_sector, &dir_offset, files); /* TODO: handle full directory more gracefully */
+                int db = linear_sector(type, dir_track, dir_sector);
                 atab[db] = ALLOCATED; /* make sure that potentially new dir block is marked as used */
                 int offset = db * BLOCKSIZE + dir_offset;
                 image[offset + FILETYPEOFFSET] = 0x82; /* closed PRG */

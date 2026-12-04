@@ -691,7 +691,7 @@ tool_diff(image_type type, const unsigned char *image, const char *other_path)
         printf("header: disk names differ\n");
         diffs++;
     }
-    if (memcmp(h1 + fmt(type)->id_offset, h2 + fmt(otype)->id_offset, 5) != 0) {
+    if (id_len(type) != id_len(otype) || memcmp(h1 + fmt(type)->id_offset, h2 + fmt(otype)->id_offset, id_len(type)) != 0) {
         printf("header: disk ids differ\n");
         diffs++;
     }
@@ -952,15 +952,13 @@ tool_repair(image_type type, unsigned char *image)
     /* the bitmap */
     for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
-            int count, bitmap, bit;
-            bam_entry(type, t, s, &count, &bitmap, &bit);
             bool used = owner[linear_sector(type, t, s)] != 0;
-            bool was_free = (image[bitmap + (bit >> 3)] >> (bit & 7)) & 1;
+            bool was_free = is_sector_free(type, image, t, s, 0, 0);
             if (used && was_free) {
-                image[bitmap + (bit >> 3)] &= ~(1 << (bit & 7));
+                bam_bit_set(type, image, t, s, false);
                 allocated++;
             } else if (!used && !was_free) {
-                image[bitmap + (bit >> 3)] |= 1 << (bit & 7);
+                bam_bit_set(type, image, t, s, true);
                 freed++;
             }
         }
@@ -968,20 +966,12 @@ tool_repair(image_type type, unsigned char *image)
     /* the counters, from the bitmap */
     int counters = 0;
     for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
-        int before = bam_track_free(type, image, t);
-        for (int s = 0; s < num_sectors(type, t); s++) {
-            int count, bitmap, bit;
-            bam_entry(type, t, s, &count, &bitmap, &bit);
-            image[count] = 0;
-        }
-        for (int s = 0; s < num_sectors(type, t); s++) {
-            int count, bitmap, bit;
-            bam_entry(type, t, s, &count, &bitmap, &bit);
-            if ((image[bitmap + (bit >> 3)] >> (bit & 7)) & 1) {
-                image[count]++;
-            }
-        }
-        counters += bam_track_free(type, image, t) != before;
+        counters += bam_recount(type, image, t);
+    }
+    if (hddos(type)) {
+        /* HD-DOS: no counters, a checksum (LRC) per BAM block */
+        counters += hd_bad_lrc(type, image);
+        hd_fix_lrc(type, image);
     }
     free(owner);
     /* the header: format specifier and double sided flag */
@@ -1478,9 +1468,13 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             run = 0;
         }
         int counter = bam_track_free(type, image, t);
-        if (counter != bits_free) {
+        if (counter != bits_free && !hddos(type)) {
             nr = add_finding(repairable, nr, "track %u: BAM counter says %d free, the bitmap %d", t, counter, bits_free);
         }
+    }
+    if (hddos(type) && hd_bad_lrc(type, image) > 0) {
+        nr = add_finding(repairable, nr, "%d BAM block%s with a wrong checksum (LRC), which the DOS checks", hd_bad_lrc(type, image),
+                         hd_bad_lrc(type, image) == 1 ? "" : "s");
     }
     if (lost > 0) {
         if (transwarp) {
@@ -1564,7 +1558,9 @@ tool_json(image_type type, const unsigned char *image)
     printf(",\n  \"name_hex\": ");
     json_hex(h + fmt(type)->header_offset, FILENAMEMAXSIZE);
     printf(",\n  \"id\": ");
-    json_name(h + fmt(type)->id_offset, 5);
+    unsigned char sid[5];
+    shown_id(type, h, sid);
+    json_name(sid, 5);
     printf(",\n  \"blocks_free\": %d,\n  \"entries\": [", free_blocks);
 
     source_file *f;
