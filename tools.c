@@ -635,7 +635,7 @@ used_bytes(image_type type, const unsigned char *image, int *count, char *seen, 
     for (int i = 0; i < nb; i++) {
         count[i] = 0;
     }
-    for (unsigned int t = fmt(type)->track0 ? 0 : 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_track(type); t <= (int)image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
             if ((t == 0 && fmt(type)->track0) || !is_sector_free(type, image, t, s, 0, 0) || is_system_block(type, t, s)) {
                 count[linear_sector(type, t, s)] = BLOCKSIZE;
@@ -784,7 +784,7 @@ tool_diff(image_type type, const unsigned char *image, const char *other_path)
     if (same_format) {
         /* BAM, track by track */
         int bam_tracks = 0;
-        for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+        for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
             int first = -1;
             int count = 0;
             for (int s = 0; s < num_sectors(type, t); s++) {
@@ -817,7 +817,7 @@ tool_diff(image_type type, const unsigned char *image, const char *other_path)
         used_bytes(type, image, u1, seen, c1);
         used_bytes(type, other, u2, seen, c1);
         int blocks = 0;
-        for (unsigned int t = fmt(type)->track0 ? 0 : 1; t <= image_num_tracks(type); t++) {
+        for (int t = first_track(type); t <= (int)image_num_tracks(type); t++) {
             for (int s = 0; s < num_sectors(type, t); s++) {
                 int b = linear_sector(type, t, s);
                 int len = u1[b] > u2[b] ? u1[b] : u2[b];
@@ -950,7 +950,7 @@ tool_repair(image_type type, unsigned char *image)
     int freed = 0;
     int allocated = 0;
     /* the bitmap */
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
             int count, bitmap, bit;
             bam_entry(type, t, s, &count, &bitmap, &bit);
@@ -967,7 +967,7 @@ tool_repair(image_type type, unsigned char *image)
     }
     /* the counters, from the bitmap */
     int counters = 0;
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         int before = bam_track_free(type, image, t);
         for (int s = 0; s < num_sectors(type, t); s++) {
             int count, bitmap, bit;
@@ -1195,7 +1195,7 @@ tool_delete(image_type type, unsigned char *image, char **patterns, int num_patt
             return -1;
         }
         int freed = 0;
-        for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+        for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
             for (int sct = 0; sct < num_sectors(type, t); sct++) {
                 if (owner[linear_sector(type, t, sct)] == number) {
                     mark_sector(type, image, t, sct, 1 /* free */);
@@ -1238,7 +1238,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
     for (int i = 0; i < nb; i++) {
         owner[i] = 0;
     }
-    for (unsigned int t = fmt(type)->track0 ? 0 : 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_track(type); t <= (int)image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
             if (is_system_block(type, t, s)) {
                 owner[linear_sector(type, t, s)] = -1;
@@ -1448,7 +1448,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
     int run = 0;                          /* blocks in use but free in the BAM, as ranges */
     char run_first[16] = "";
     char run_last[16] = "";
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         int bits_free = 0;
         for (int s = 0; s < num_sectors(type, t); s++) {
             int b = linear_sector(type, t, s);
@@ -1471,7 +1471,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
                 }
             }
         }
-        if (t == image_num_tracks(type) && run) {
+        if (t == (int)image_num_tracks(type) && run) {
             nr = (run == 1)
                  ? add_finding(repairable, nr, "block %s is in use but free in the BAM (data could be overwritten)", run_first)
                  : add_finding(repairable, nr, "blocks %s to %s (%d) are in use but free in the BAM (data could be overwritten)", run_first, run_last, run);
@@ -1553,7 +1553,7 @@ tool_json(image_type type, const unsigned char *image)
         exit(-1);
     }
     int free_blocks = 0;
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         if ((int)t != dirtrack(type) || fmt(type)->heads) {
             free_blocks += bam_track_free(type, image, t);
         }
@@ -1611,7 +1611,7 @@ tool_json(image_type type, const unsigned char *image)
         printf("}");
     }
     printf("\n  ],\n  \"free_per_track\": [");
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         printf("%s%d", t > 1 ? ", " : "", bam_track_free(type, image, t));
     }
     printf("]\n}\n");

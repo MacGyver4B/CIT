@@ -220,7 +220,7 @@ static void
 add_wild_to_dir(image_type type, unsigned char* image, char* atab, imagefile files[])
 {
     /* create a DIR entry for each FILESTART */
-    for(unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         for(int s = 0; s < num_sectors(type, t); s++) {
             int b = linear_sector(type, t, s);
             if(atab[b] == FILESTART || atab[b] == FILESTART_TRUNCATED) {
@@ -253,7 +253,7 @@ undelete_wild(image_type type, unsigned char* image, char* atab, int level, imag
 {
     int num_undeleted = 0;
     /* search for well terminated sector chains */
-    for(unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         for(int s = 0; s < num_sectors(type, t); s++) {
             int b = linear_sector(type, t, s);
             if(atab[b] == UNALLOCATED && !is_system_block(type, t, s)) { /* ignore header and BAM */
@@ -269,7 +269,7 @@ undelete_wild(image_type type, unsigned char* image, char* atab, int level, imag
                     int chained_block = linear_sector(type, chained_track, chained_sector);
                     atab[chained_block] = ALLOCATED; /* overwrite FILESTART */
                 } else if(error == VALID) {
-                    if(last_track == t && last_sector == s) {
+                    if((int)last_track == t && last_sector == s) {
                         if(level == RESTORE_INVALID_SINGLES) {
                             /* single block files should have all 0 after file end */
                             bool valid = false;
@@ -320,7 +320,7 @@ undelete_fix_wild(image_type type, unsigned char* image, char* atab, imagefile f
 {
     int num_undeleted = 0;
     /* search for broken sector chains */
-    for(unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         for(int s = 0; s < num_sectors(type, t); s++) {
             int b = linear_sector(type, t, s);
             if(atab[b] == UNALLOCATED && !is_system_block(type, t, s)) { /* ignore header and BAM */
@@ -335,7 +335,7 @@ undelete_fix_wild(image_type type, unsigned char* image, char* atab, imagefile f
                     link_get(type, image + last_block * BLOCKSIZE, &chained_track, &chained_sector);
                     int chained_block = linear_sector(type, chained_track, chained_sector);
                     atab[chained_block] = ALLOCATED; /* overwrite FILESTART */
-                } else if(t != last_track || s != last_sector) {
+                } else if(t != (int)last_track || s != last_sector) {
                     mark_sector_chain(type, image, atab, t, s, last_track, last_sector, ALLOCATED);
                     atab[b] = FILESTART_TRUNCATED;
                     link_set_end(type, image + last_block * BLOCKSIZE, 255);

@@ -794,7 +794,7 @@ check_bam(image_type type, const unsigned char* image)
     int sectorsOccupied = 0;
     int sectorsOccupiedOnDirTrack = 0;
 
-    static int blocktags[MAXTRACKS][MAXSECTORS]; /* 118 KB, not on the stack */
+    static int blocktags[MAXTRACKS][MAXSECTORS]; /* 197 KB, not on the stack */
 
     if (verbose) {
         memset(blocktags, 0, sizeof blocktags);

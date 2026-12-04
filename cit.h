@@ -59,7 +59,7 @@
 #endif
 
 #define DIRENTRIESPERBLOCK     8
-#define MAXTRACKS              154  /* most tracks of any image (D82) */
+#define MAXTRACKS              257  /* most tracks of any image, track 0 included (D68: 0-255) */
 #define MAXSECTORS             192  /* most sectors per track (D90: 6 heads x 32) */
 #define DIRTRACK_D41_D71       18
 #define MAXNUMFILES            296  /* files per call (D81 directory: 37 sectors x 8) */
@@ -246,6 +246,15 @@ typedef struct {
     bool track0;
     int heads;                  /* 0 = floppy */
     int header_sector;          /* header on dir_track/header_sector */
+    /* sector numbers on disk: surfaces (heads or sides) counted in the
+       sector number, the surface in the bits from surface_shift up, the
+       sectors of a surface from sector_base; 0/0/0 = the index itself.
+       The sectors of a track (zone[]) are those of all surfaces. */
+    int surfaces;
+    int surface_shift;
+    int sector_base;
+    bool link_reversed;         /* links stored as sector, track; end: sector $FF */
+    bool track0_data;           /* track 0 holds file data besides the system blocks */
 } format_t;
 
 /* cit.c: global settings */
@@ -281,6 +290,8 @@ void print_filename(FILE *file, unsigned char* pfilename);
 /* image.c: format table, geometry, BAM, directory and validation */
 const format_t * fmt(image_type type);
 unsigned int image_num_tracks(image_type type);
+int first_track(image_type type);
+int first_data_track(image_type type);
 int num_sectors(image_type type, int track);
 int max_sectors(image_type type);
 unsigned int image_num_blocks(image_type type);

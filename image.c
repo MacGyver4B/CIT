@@ -98,7 +98,8 @@ static const format_t formats[] = {
         .dir_track = 76, .first_dir_sector = 10, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
         .default_id = "00#a03a",
-        .track0 = true, .heads = 4, .header_sector = 20
+        .track0 = true, .heads = 4, .header_sector = 20,
+        .surfaces = 4, .surface_shift = 5
     },
     [IMAGE_D90] = {
         .name = "D90", .num_tracks = 152, .sides = 1,
@@ -106,7 +107,8 @@ static const format_t formats[] = {
         .dir_track = 76, .first_dir_sector = 10, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
         .default_id = "00#a03a",
-        .track0 = true, .heads = 6, .header_sector = 20
+        .track0 = true, .heads = 6, .header_sector = 20,
+        .surfaces = 6, .surface_shift = 5
     },
 };
 
@@ -122,6 +124,20 @@ unsigned int
 image_num_tracks(image_type type)
 {
     return fmt(type)->num_tracks;
+}
+
+/* the first track of the image (0 if track 0 is part of it) */
+int
+first_track(image_type type)
+{
+    return fmt(type)->track0 ? 0 : 1;
+}
+
+/* the first track that can hold file data */
+int
+first_data_track(image_type type)
+{
+    return fmt(type)->track0_data ? 0 : 1;
 }
 
 /* Returns the number of sectors for a given track */
@@ -154,8 +170,8 @@ max_sectors(image_type type)
 unsigned int
 image_num_blocks(image_type type)
 {
-    int num_blocks = fmt(type)->track0 ? num_sectors(type, 0) : 0;
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    int num_blocks = 0;
+    for (int t = first_track(type); t <= (int)image_num_tracks(type); t++) {
         num_blocks += num_sectors(type, t);
     }
     return num_blocks;
@@ -300,7 +316,7 @@ first_dir_sector(image_type type)
 int
 linear_sector(image_type type, int track, int sector)
 {
-    int first = fmt(type)->track0 ? 0 : 1;
+    int first = first_track(type);
     if ((track < first) || (track > (int)image_num_tracks(type))) {
         return -1;
     }
@@ -330,31 +346,52 @@ linear_sector(image_type type, int track, int sector)
  * written to a block goes through these functions.
  */
 
+/* an index that stands for an impossible sector number (see sector_index) */
+#define BAD_SECTOR 0x1000
+
 /* sector number as the DOS stores it, from the index on the track */
 int
 sector_code(image_type type, int track, int sector)
 {
-    (void)type;
-    (void)track;
-    return sector;
+    const format_t *f = fmt(type);
+    if (sector >= BAD_SECTOR) {
+        return sector - BAD_SECTOR;
+    }
+    if (f->surfaces <= 1 && f->sector_base == 0) {
+        return sector;
+    }
+    int per = num_sectors(type, track) / (f->surfaces ? f->surfaces : 1);
+    if (per <= 0) {
+        return sector;
+    }
+    return ((sector / per) << f->surface_shift) | (sector % per + f->sector_base);
 }
 
 /* index on the track from the sector number the DOS stores; an impossible
-   number gives a value beyond the track (>= num_sectors) */
+   number gives a value beyond every track (BAD_SECTOR + number) */
 int
 sector_index(image_type type, int track, int code)
 {
-    (void)type;
-    (void)track;
-    return code;
+    const format_t *f = fmt(type);
+    if (f->surfaces <= 1 && f->sector_base == 0) {
+        return code;
+    }
+    int n = num_sectors(type, track);
+    int per = n / (f->surfaces ? f->surfaces : 1);
+    int surface = f->surface_shift ? code >> f->surface_shift : 0;
+    int s = (f->surface_shift ? code & ((1 << f->surface_shift) - 1) : code) - f->sector_base;
+    if (per <= 0 || surface >= f->surfaces || s < 0 || s >= per) {
+        return BAD_SECTOR + code;
+    }
+    return surface * per + s;
 }
 
-/* track number meaning "no block" (end of a chain, empty entry) */
+/* track number meaning "no block" (end of a chain, empty entry): 0, or a
+   value beyond every track where track 0 holds data */
 int
 no_track(image_type type)
 {
-    (void)type;
-    return 0;
+    return fmt(type)->link_reversed ? 0x100 : 0;
 }
 
 /* the link of a block: true and the next block, or false at the end of a
@@ -362,10 +399,15 @@ no_track(image_type type)
 bool
 link_get(image_type type, const unsigned char *block, int *track, int *sector)
 {
-    if (block[TRACKLINKOFFSET] == 0) {
+    if (link_is_end(type, block)) {
         *track = no_track(type);
         *sector = block[SECTORLINKOFFSET];
         return false;
+    }
+    if (fmt(type)->link_reversed) {
+        *track = block[1];
+        *sector = sector_index(type, *track, block[0]);
+        return true;
     }
     *track = block[TRACKLINKOFFSET];
     *sector = sector_index(type, *track, block[SECTORLINKOFFSET]);
@@ -375,7 +417,9 @@ link_get(image_type type, const unsigned char *block, int *track, int *sector)
 bool
 link_is_end(image_type type, const unsigned char *block)
 {
-    (void)type;
+    if (fmt(type)->link_reversed) {
+        return block[0] == 0xff;
+    }
     return block[TRACKLINKOFFSET] == 0;
 }
 
@@ -389,6 +433,11 @@ link_last(image_type type, const unsigned char *block)
 void
 link_set(image_type type, unsigned char *block, int track, int sector)
 {
+    if (fmt(type)->link_reversed) {
+        block[0] = sector_code(type, track, sector);
+        block[1] = track;
+        return;
+    }
     block[TRACKLINKOFFSET] = track;
     block[SECTORLINKOFFSET] = sector_code(type, track, sector);
 }
@@ -396,23 +445,32 @@ link_set(image_type type, unsigned char *block, int track, int sector)
 void
 link_set_end(image_type type, unsigned char *block, int last)
 {
-    (void)type;
-    block[TRACKLINKOFFSET] = 0;
-    block[SECTORLINKOFFSET] = last;
+    block[0] = fmt(type)->link_reversed ? 0xff : 0;
+    block[1] = last;
 }
 
 /* a block address (track, sector) stored in a directory entry, a side
-   sector or a pointer block */
+   sector or a pointer block; track 0 sector 0 is "none" where track 0 holds
+   no data */
 void
 ts_get(image_type type, const unsigned char *p, int *track, int *sector)
 {
     *track = p[0];
     *sector = sector_index(type, *track, p[1]);
+    if (*track == 0 && !fmt(type)->track0_data) {
+        *track = no_track(type);
+        *sector = p[1];
+    }
 }
 
 void
 ts_set(image_type type, unsigned char *p, int track, int sector)
 {
+    if (track == no_track(type)) {
+        p[0] = 0;
+        p[1] = 0;
+        return;
+    }
     p[0] = track;
     p[1] = sector_code(type, track, sector);
 }
@@ -422,7 +480,7 @@ ts_set(image_type type, unsigned char *p, int track, int sector)
 bool
 block_valid(image_type type, int track, int sector)
 {
-    return track >= 1 && linear_sector(type, track, sector) >= 0;
+    return track >= first_data_track(type) && linear_sector(type, track, sector) >= 0;
 }
 
 /* the block of a track/sector as the user writes it (--block 38/20):
@@ -829,7 +887,7 @@ initialize_directory(image_type type, unsigned char* image, unsigned char* heade
     }
 
     /* Mark all sectors unused */
-    for (unsigned int t = fmt(type)->track0 ? 0 : 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_track(type); t <= (int)image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
             mark_sector(type, image, t, s, 1 /* free */);
         }
@@ -1186,7 +1244,7 @@ init_atab(image_type type, unsigned char* image, char* atab)
 void
 write_atab(image_type type, unsigned char* image, char* atab)
 {
-    for(unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for(int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         for(int s = 0; s < num_sectors(type, t); s++) {
             int b = linear_sector(type, t, s);
             int free = (atab[b] == UNALLOCATED);

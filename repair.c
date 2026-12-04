@@ -163,7 +163,7 @@ set_blocks(unsigned char *e, int n)
 static int
 free_block(int *t, int *s, bool dirtrack_ok)
 {
-    for (unsigned int tt = fmt(T)->track0 ? 0 : 1; tt <= image_num_tracks(T); tt++) {
+    for (int tt = first_track(T); tt <= (int)image_num_tracks(T); tt++) {
         if (!dirtrack_ok && (int)tt == dirtrack(T)) {
             continue;
         }
@@ -612,7 +612,7 @@ forensic_lost(void)
 {
     char *pointed = calloc(nb, 1);
     char *lost = calloc(nb, 1);
-    for (unsigned int t = 1; t <= image_num_tracks(T); t++) {
+    for (int t = first_data_track(T); t <= (int)image_num_tracks(T); t++) {
         for (int s = 0; s < num_sectors(T, t); s++) {
             int b = linear_sector(T, t, s);
             if (owner[b] == 0 && !is_system_block(T, t, s) && !is_sector_free(T, I, t, s, 0, 0)
@@ -621,7 +621,7 @@ forensic_lost(void)
             }
         }
     }
-    for (unsigned int t = 1; t <= image_num_tracks(T); t++) {
+    for (int t = first_data_track(T); t <= (int)image_num_tracks(T); t++) {
         for (int s = 0; s < num_sectors(T, t); s++) {
             int b = linear_sector(T, t, s);
             if (lost[b]) {
@@ -634,7 +634,7 @@ forensic_lost(void)
     }
     int n = 1;
     for (int pass = 0; pass < 2; pass++) {             /* chain starts first, then loops */
-        for (unsigned int t = 1; t <= image_num_tracks(T); t++) {
+        for (int t = first_data_track(T); t <= (int)image_num_tracks(T); t++) {
             for (int s = 0; s < num_sectors(T, t); s++) {
                 int b = linear_sector(T, t, s);
                 if (!lost[b] || owner[b] != 0 || (pass == 0 && pointed[b])) {
@@ -692,7 +692,7 @@ repair_structure(image_type type, unsigned char *image)
         fprintf(stderr, "ERROR: Memory allocation error\n");
         exit(-1);
     }
-    for (unsigned int t = fmt(type)->track0 ? 0 : 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_track(type); t <= (int)image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
             if (is_system_block(type, t, s)) {
                 owner[linear_sector(type, t, s)] = -1;

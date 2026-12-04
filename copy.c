@@ -243,7 +243,7 @@ read_source_files(image_type type, const unsigned char *image, source_file **out
 
     /* used blocks that are neither header, BAM, directory nor part of a copied file */
     int lost = 0;
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         if ((int)t == fmt(type)->second_bam_track) {
             continue;
         }
@@ -354,7 +354,7 @@ static int
 count_free_blocks(image_type type, const unsigned char *image)
 {
     int n = 0;
-    for (unsigned int t = 1; t <= image_num_tracks(type); t++) {
+    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
         if ((int)t == dirtrack(type) && !fmt(type)->heads) {
             continue; /* the floppy DOS does not count it, DOS 3.0 does */
         }
