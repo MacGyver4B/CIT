@@ -20,14 +20,16 @@ INSTALL ?= install
 
 VERSION := $(shell grep 'define VERSION' cit.h | cut -d\" -f2)
 
-CIT_SRC := Makefile transwarp\ v0.84.prg transwarp\ v0.86.prg $(wildcard *.c *.h *.in LICENSE* README* fatfs/*)
+CIT_SRC := Makefile transwarp\ v0.84.prg transwarp\ v0.86.prg $(wildcard *.c *.h *.in LICENSE* README* core/* fatfs/*)
 
 all: $(ALL_TARGETS)
 
-CIT_OBJS = cit.o image.o dos30.o hddos.o alloc.o copy.o rel.o repair.o config.o tools.o petscii.o gcr.o transwarp.o raw.o undelete.o sd.o textconv.o basic.o util.o sdcard.o token.o
+CORE_OBJS = core/format.o core/alloc.o core/dos30.o core/hddos.o core/rel.o
+CIT_OBJS = cit.o image.o alloc.o copy.o rel.o repair.o config.o tools.o petscii.o gcr.o transwarp.o raw.o undelete.o sd.o textconv.o basic.o util.o sdcard.o token.o
 FATFS_OBJS = fatfs/ff.o fatfs/ffunicode.o
 
-$(CIT_OBJS): cit.h
+$(CIT_OBJS): cit.h core/cbmimg.h
+$(CORE_OBJS): core/cbmimg.h
 sd.o: fatfs/ff.h fatfs/ffconf.h fatfs/diskio.h
 
 # FatFs as it is, without the warnings of our own code
@@ -35,8 +37,8 @@ $(FATFS_OBJS): fatfs/ff.h fatfs/ffconf.h
 fatfs/%.o: fatfs/%.c
 	$(CC) -std=c99 -pipe -O2 -c -o $@ $<
 
-cit: $(CIT_OBJS) $(FATFS_OBJS)
-	$(CC) $(LDFLAGS) -o $@ $(CIT_OBJS) $(FATFS_OBJS) $(LDLIBS)
+cit: $(CORE_OBJS) $(CIT_OBJS) $(FATFS_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $(CORE_OBJS) $(CIT_OBJS) $(FATFS_OBJS) $(LDLIBS)
 
 cit.1.txt: cit.1.txt.in
 	sed -e "s/@@VERSION@@/$(VERSION)/g" < cit.1.txt.in > cit.1.txt
@@ -69,8 +71,8 @@ compare: cit
 WASM_CC ?= clang
 WASM_FLAGS ?= --target=wasm32-wasi -std=c99 -Os -Wl,--strip-all
 
-cit.wasm: $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c) cit.h
-	$(WASM_CC) $(WASM_FLAGS) -o $@ $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c)
+cit.wasm: $(CORE_OBJS:.o=.c) $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c) cit.h core/cbmimg.h
+	$(WASM_CC) $(WASM_FLAGS) -o $@ $(CORE_OBJS:.o=.c) $(CIT_OBJS:.o=.c) $(FATFS_OBJS:.o=.c)
 
 web/cit.html: cit.wasm web/cit.html.in
 	base64 < cit.wasm | tr -d '\n' > cit.b64
@@ -145,7 +147,7 @@ wrap: cit.1.txt.in LICENSE.txt README.md
 	done
 
 clean:
-	rm -rf cit-$(VERSION)/ *~ README.md.T *.o fatfs/*.o cit.wasm web/cit.html *.orig cit cit_asan test_cit cit-$(VERSION).* cit.1 cit.1.txt
+	rm -rf cit-$(VERSION)/ *~ README.md.T *.o core/*.o fatfs/*.o cit.wasm web/cit.html *.orig cit cit_asan test_cit cit-$(VERSION).* cit.1 cit.1.txt
 
 .PHONY: all check clean compare web codestyle dist dist-all dist-bz2 dist-check dist-gz dist-xz dist-zip install man test wrap
 

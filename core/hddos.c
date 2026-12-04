@@ -26,7 +26,7 @@
  * SPDX-License-Identifier: MIT (same terms as cc1541, see LICENSE)
  */
 
-#include "cit.h"
+#include "cbmimg.h"
 
 #define VOL_NAME   3
 #define VOL_ID     19

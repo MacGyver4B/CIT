@@ -44,7 +44,7 @@ int num_files       = 0;      /* number of files to be written provided by the u
 int max_hash_length = 16;     /* number of bytes of the filenames to calculate the hash over */
 int unicode         = 0;      /* which unicode mapping to use: 0 = none, 1 = upper case, 2 = lower case */
 int modified        = 0;      /* image needs to be written */
-int dir_error       = DIR_OK; /* directory has an error */
+
 
 /* Prints the command line help */
 static void

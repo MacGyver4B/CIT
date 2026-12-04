@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: MIT (same terms as cc1541, see LICENSE)
  */
 
-#include "cit.h"
+#include "cbmimg.h"
 
 /* sectors of one surface on a track and the first sector number */
 static int
