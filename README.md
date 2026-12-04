@@ -1,8 +1,9 @@
 # CIT - Commodore Image Tools #
 
 CIT (program name `cit`) creates, looks into, converts and repairs
-Commodore disk images: D64 (1541, 2031/4040), D71 (1571), D81 (1581),
-D80 (8050), D82 (8250/SFD-1001) and the hard disks D9060/D9090 (D90).
+Commodore disk images: D67 (2040/3040), D64 (1541, 2031/4040), D71 (1571),
+D81 (1581), D80 (8050), D82 (8250/SFD-1001 and 8280), the HD-DOS images
+D61/D62 (8061/8062) and D68 (8070) and the hard disks D9060/D9090 (D90).
 The aim is one tool for all Dxx images, with the PET/CBM drives first.
 
 * **In the browser**, without installing anything:
@@ -40,22 +41,31 @@ formats and functions: see "Planned".
 
 ### Image formats ###
 
-| Format | Drive(s) | Tracks | Directory | Notes |
+| Format | `--image-type` | Tracks | Directory | Notes |
 |---|---|---|---|---|
-| D64 / D41 | 1541 (C64) | 35 (40 with -4/-5) | 18/1 | default for `.d64`, cc1541 behaviour |
-| D64 / D40 | 2031, 4040 | 35 | 18/1 | `-D d40`: no Transwarp, strict disk id |
+| D67 | 2040, 3040 | 35 | 18/1 | DOS 1, no REL files, see below |
+| D64 / D41 | 1541 | 35 (40 with -4/-5) | 18/1 | default for `.d64`, cc1541 behaviour |
+| D64 / D40 | 2031, 4040 | 35 | 18/1 | no Transwarp, strict disk id |
 | D71 | 1571 | 70 | 18/1 | |
 | D81 | 1581 | 80 | 40/3 | disk id completed to "3D" like a real 1581 |
 | D80 | 8050 | 77 | 39/1 | BAM on 38/0 and 38/3 |
-| D82 | 8250, SFD-1001 | 154 | 39/1 | BAM on 38/0, 38/3, 38/6, 38/9 |
+| D82 | 8250, 1001 | 154 | 39/1 | BAM on 38/0, 38/3, 38/6, 38/9 |
+| D82 (8280) | 8280 | 77 x 2 sides | 38/10 | DOS 3.0, see below |
+| D61 | 8061 | 77 | 0/(BAM+1) | HD-DOS 8" floppy, one side, see below |
+| D62 | 8062 | 77 x 2 sides | 0/(BAM+1) | HD-DOS 8" floppy, two sides |
+| D68 | 8070 | 256 x 1-4 surfaces | 0/(BAM+1) | HD-DOS hard disk |
 | D90 (D9060) | D9060 | 153 x 4 heads | 76/10 | hard disk, DOS 3.0, see below |
 | D90 (D9090) | D9090 | 153 x 6 heads | 76/10 | hard disk, DOS 3.0, see below |
 
-The extension selects the format; `-D d40|d41|d64|d71|d81|d80|d82|d60|d90`
-overrides it (case does not matter). VICE uses `.d90` for both hard disks:
-an existing image tells by its size, a new `.d90` is a D9090 unless
-`-D d60` (or `.d60`) is given. Empty D80/D82 images are byte
-identical to images formatted by VICE.
+The extension selects the format; `--image-type` (short `-D`) overrides it
+with the model number of the drive (case does not matter; the earlier
+names `d40 d41 d64 d71 d81 d80 d82 d60 d90` still work). A new file name
+without extension gets the one of the drive: `cit --image-type 8280 -n
+disk new` makes `new.d82`. Some extensions stand for more than one format,
+as in VICE: `.d90` (D9060/D9090), `.d82` (8250/8280) and `.d68` (1-4
+surfaces); an existing image tells by its size, a new one is a D9090, an
+8250 or a 4 surface 8070 disk unless `--image-type` says otherwise. Empty
+images of every format are byte identical to images formatted by VICE.
 
 **Disk id:** the 5 byte id field is "id A0 dos-version". The C64 D64
 (D41) keeps the free 5 character id of cc1541. For all other formats
@@ -80,6 +90,63 @@ then sector + 10 within a head, the other heads of the track before the
 next track; byte identical to files written by the real D9060 and D9090
 in VICE. REL
 files get a super side sector.
+
+### 8280 ###
+
+The 8280 (8" floppy, ROMs 300542/300543) runs DOS 3.0 like the hard disks:
+tracks 0-76, two sides of 26 sectors numbered 1-26, the side in bits 5-7 of
+the sector number (side 2 is 33-58). 0/1 points to directory, header and
+BAM and holds the id, 0/2 is the list of bad sectors, the BAM is a chain of
+blocks on 1/1, 26/1, 51/1 and 76/1 for 25 tracks each, the header is
+38/20, the directory starts at 38/10. The first block of a file comes
+alternately from tracks 39 and 37 from sector 11 on, then sector + 10 on
+the same side; unlike the hard disks the 8280 never puts files on the
+directory track. Blocks free count track 0 and leave out track 38 (3946 on
+an empty disk). REL files have a super side sector. Checked with the DOS
+of the 8280 in VICE: files written with `--alloc dos` take the same
+blocks.
+
+### D67 (2040/3040, DOS 1) ###
+
+Like a 4040 disk, but with 20 sectors on tracks 18-24 (690 blocks, 670
+free), format byte $01 and two blanks instead of the DOS version behind
+the id. The allocation is that of DOS 2 with 2 instead of 3 passes over
+the disk. DOS 1 has no REL files: writing one is refused. Checked with an
+image the 2040 DOS wrote in VICE.
+
+### HD-DOS: D61/D62 (8061/8062) and D68 (8070) ###
+
+HD-DOS of the 8061/8062 8" floppy (DOS 901488) and the 8070 hard disk
+(X.03), in `hddos.c`:
+
+* sector numbers from 0 with the surface in bits 6-7; the floppy has 19
+  zones of 50 to 29 sectors, the hard disk 256 cylinders of 32 sectors and
+  1-4 surfaces (the image size tells)
+* links are stored as sector, track, a chain ends with sector $FF; track 0
+  holds data
+* 0/1 is the volume label (name, id, DOS volume id, pointers to directory,
+  BAM and bad sector list), 0/2 the bad sector list, the BAM a chain of
+  blocks with one bit per sector and a checksum (LRC) but no free counts;
+  `--check` reports a wrong LRC, `--repair` computes it anew
+* new disks get the layout VICE formats (the DOS's own formatter is lost):
+  volume label, bad sector list, BAM blocks and the first directory block
+  one after the other on track 0; the DOS finds everything through the
+  volume label
+* allocation as HDALLOC: the first block of a file, and every new
+  directory block, from 0/1 on, then the first free block of the disk;
+  the next block 10 sectors ahead on the same surface, then that
+  surface, then the zones (BAM blocks) from 1 on, then zone 0. With
+  `--alloc dos` files are written one after the other, directory entry
+  first, as the drive takes a new directory block when the file that
+  needs it is opened
+* REL files: the index as the DOS writes it ($FF for empty pointers, the
+  super side sector as sector, track), at most 91 side sector groups,
+  never on cylinder 255 of an 8070 disk
+* the listing shows the id as the DOS does: `"name" ab 7`
+
+Checked with VICE: empty images byte identical, files written with
+`--alloc dos` in the same blocks (the second directory block included),
+REL files pass the VALIDATE unchanged.
 
 ### Block allocation (`--alloc`) ###
 
@@ -356,7 +423,7 @@ Viewing:
 Formats:
 
 * T64 (tape container; the PET had up to two Datasettes)
-* D67 (2040), error tables, G64/G71/NIB in raw.c
+* error tables, G64/G71/NIB in raw.c
 * 1581 partitions as sub directories (today a reserved range of blocks)
 * CMD formats: DNP, D1M/D2M/D4M
 * `.zip`/`.7z` archives through 7-Zip
@@ -699,6 +766,13 @@ v0.3 (in progress)
   good one (both broken: USR + DEL + NAME.2); directory loops ended.
   Before, it refused everything beyond the BAM and kept unclosed files.
 * --forensic keeps lost chains as DEL entries lost.1, lost.2 ...
+* New formats: the 8280 (DOS 3.0, D82), D67 (2040/3040, DOS 1), D61/D62
+  (8061/8062) and D68 (8070) with HD-DOS. --image-type takes the model
+  numbers of the drives; a new file name without extension gets that of
+  the drive. The web page asks for the drive of a new image.
+* Inside: block links and block addresses go through central functions,
+  the format table describes sector numbering, link order and track 0;
+  DOS 3.0 moved to dos30.c, HD-DOS is in hddos.c.
 * Long names for the short options of cc1541: --help, --write, --extract,
   --export (-XA), --file-name, --type, --disk-name, --disk-id,
   --image-type (-D), --validate, --verbose, --quiet, --restore. An unknown

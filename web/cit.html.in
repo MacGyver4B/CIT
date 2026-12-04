@@ -102,8 +102,23 @@
       <button id="del">Remove</button>
     </div>
     <form id="newform" hidden>
-      <label>Image file name <input id="nfname" value="new.d64"></label>
-      <span class="muted">.d64 .d71 .d81 .d80 .d82 .d90</span>
+      <label>Drive <select id="nftype">
+        <option value="1541">1541 (D64)</option>
+        <option value="4040">2031, 4040 (D64)</option>
+        <option value="2040">2040, 3040 (D67)</option>
+        <option value="1571">1571 (D71)</option>
+        <option value="1581">1581 (D81)</option>
+        <option value="8050">8050 (D80)</option>
+        <option value="8250">8250, SFD-1001 (D82)</option>
+        <option value="8280">8280 (D82)</option>
+        <option value="8061">8061 (D61)</option>
+        <option value="8062">8062 (D62)</option>
+        <option value="8070">8070 (D68)</option>
+        <option value="d9060">D9060 (D90)</option>
+        <option value="d9090">D9090 (D90)</option>
+      </select></label>
+      <label>Image file name <input id="nfname" value="new"></label>
+      <span class="muted">without extension: that of the drive</span>
       <label>Disk name <input id="nfdisk" value="cit"></label>
       <div class="row"><button type="submit">Create</button><button type="button" id="nfcancel">Cancel</button></div>
     </form>
@@ -347,7 +362,9 @@ async function cit(args) {
 /* page                                                                  */
 const $ = id => document.getElementById(id);
 let selected = null;
-const IMAGE = /\.(d64|d71|d81|d80|d82|d90|d60)$/i;
+const IMAGE = /\.(d64|d67|d71|d81|d80|d82|d90|d60|d61|d62|d68)$/i;
+const EXT = { "1541": ".d64", "4040": ".d64", "2040": ".d67", "1571": ".d71", "1581": ".d81", "8050": ".d80",
+              "8250": ".d82", "8280": ".d82", "8061": ".d61", "8062": ".d62", "8070": ".d68", "d9060": ".d90", "d9090": ".d90" };
 
 function splitArgs(s) {
   const a = []; let cur = "", q = null, any = false;
@@ -967,12 +984,13 @@ $("new").onclick = () => { $("newform").hidden = false; $("nfname").focus(); $("
 $("nfcancel").onclick = () => { $("newform").hidden = true; };
 $("newform").onsubmit = async ev => {
   ev.preventDefault();
-  const name = $("nfname").value.trim(), disk = $("nfdisk").value.trim() || "cit";
+  const type = $("nftype").value, disk = $("nfdisk").value.trim() || "cit";
+  let name = $("nfname").value.trim();
   if (!name) return;
-  if (!IMAGE.test(name)) { log("The name needs one of the extensions .d64 .d71 .d81 .d80 .d82 .d90\n", "err"); return; }
+  if (!/\.[^./\\]*$/.test(name)) name += EXT[type];
   if (FS.has(name)) { log(name + " exists already; choose another name or Remove it first.\n", "err"); return; }
   $("newform").hidden = true;
-  selected = name; await run(["-n", disk, name]);
+  selected = name; await run(["--image-type", type, "-n", disk, name]);
 };
 $("actions").onclick = e => {
   const c = e.target.dataset.cmd; if (!c || !selected) return;
@@ -1023,8 +1041,8 @@ FAT images are limited to 256 MB here.</li>
 
 <h2>New images and writing files</h2>
 <table>
-<tr><td><code class="ex">-n "my disk" -i "01 2a" new.d64</code></td><td>New empty image; the extension gives the format (d64 d71 d81 d80 d82 d90)</td></tr>
-<tr><td><code class="ex">-D d40 -n "4040 disk" new.d64</code></td><td>D64 for 2031/4040; <code>-D d60</code> for a D9060 image</td></tr>
+<tr><td><code class="ex">-n "my disk" -i "01 2a" new.d64</code></td><td>New empty image; the extension gives the format (d64 d67 d71 d81 d80 d82 d90 d61 d62 d68)</td></tr>
+<tr><td><code class="ex">--image-type 4040 -n "4040 disk" new</code></td><td>The drive's model number decides: 2040, 3040, 2031, 4040, 1541, 1571, 1581, 8050, 8250, 1001, 8280, 8061, 8062, 8070, D9060, D9090; without extension the file gets that of the drive</td></tr>
 <tr><td><code class="ex">-w game.prg disk.d64</code></td><td>Write a file (name = file name, here "game.prg", type PRG)</td></tr>
 <tr><td><code class="ex">-f "hello world" -w game.prg disk.d64</code></td><td>… under another name; <code>#a0</code> etc. for any PETSCII byte</td></tr>
 <tr><td><code class="ex">-f letter -T SEQ -w letter.seq disk.d64</code></td><td>… as SEQ (also USR, REL, DEL)</td></tr>

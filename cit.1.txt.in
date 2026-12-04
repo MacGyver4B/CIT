@@ -13,7 +13,7 @@ Commodore disk images (D64, D71, D81, D80, D82, D90)
 
 == Synopsis
 
-*cit* [_options_] _image_.[_d64|d71|d81|d80|d82|d90_]
+*cit* [_options_] _image_.[_d64|d67|d71|d81|d80|d82|d90|d61|d62|d68_]
 
 *cit* *--sums* _file_...
 
@@ -24,7 +24,8 @@ Commodore disk images (D64, D71, D81, D80, D82, D90)
 == Description
 
 cit creates and changes images of Commodore floppy disks and hard disks:
-the 1541, 2031/4040, 1571, 1581, 8050, 8250/SFD-1001 and D9060/D9090.
+the 2040/3040, 1541, 2031/4040, 1571, 1581, 8050, 8250/SFD-1001, 8280,
+8061/8062, 8070 and D9060/D9090.
 Files are written, extracted (also converted to listings, text and CSV),
 copied between images and folders, deleted and moved in the directory;
 images are checked, compared and repaired. It also handles images of
@@ -48,15 +49,22 @@ a version for the browser: https://macgyver4b.github.io/CIT/
 *-i id*::
   Disk ID, default='00 2a'.
 
-*-D format*::
-  Image format, overrides the file name extension:
+*-D type*, *--image-type type*::
+  Image type, the model number of the drive; overrides the file name
+  extension, a new file name without extension gets that of the drive:
 +
 ....
-d40  D64 for 2031/4040 (no Transwarp, 35 tracks)
-d41  D64 for the 1541 (also d64, default for .d64)
-d71  1571, d81 1581, d80 8050, d82 8250/SFD-1001
-d60  D9060, d90 D9090 (hard disks, .d90 for both as in VICE;
-     an existing image tells by its size)
+2040, 3040   D67 (DOS 1)
+2031, 4040   D64 without Transwarp, 35 tracks (also d40)
+1541         D64 (also d41, d64; default for .d64)
+1571 D71, 1581 D81, 8050 D80, 8250 and 1001 D82
+8280         D82 of the 8280 (DOS 3.0, 2 x 26 sectors)
+8061, 8062   D61, D62 (HD-DOS 8" floppy)
+8070         D68 (HD-DOS hard disk, 4 surfaces)
+D9060, D9090 D90 (also d60, d90)
+.d90 (D9060/D9090), .d82 (8250/8280) and .d68 (1-4
+surfaces) stand for more than one: an existing image
+tells by its size.
 ....
 
 *--convert src*::
