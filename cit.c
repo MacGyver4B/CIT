@@ -296,7 +296,7 @@ wipe_file(image_type type, unsigned char* image, imagefile* file)
         return;
     }
 
-    if (!fmt(type)->heads && image[b + FILESECTOROFFSET] >= 0x80) {
+    if (fmt(type)->family == FAM_CBM && image[b + FILESECTOROFFSET] >= 0x80) {
         return; /* loop file (cc1541) */
     }
     int track, sector;
@@ -804,7 +804,7 @@ check_bam(image_type type, const unsigned char* image)
     }
 
     int max_track = image_num_tracks(type) / fmt(type)->sides; /* D71: both sides per line */
-    for (int t = 1; t <= max_track; t++) {
+    for (int t = fmt(type)->free_with_track0 ? 0 : 1; t <= max_track; t++) {
 
         if (verbose) {
             printf("  %2d: ", t);
@@ -816,7 +816,7 @@ check_bam(image_type type, const unsigned char* image)
                 }
                 /* the floppy DOS does not count the free blocks of the
                    directory track, DOS 3.0 (hard disks) does */
-                if (t != dirtrack(type) || fmt(type)->heads) {
+                if (t != dirtrack(type) || fmt(type)->free_with_dirtrack) {
                     sectorsFree++;
                 } else {
                     sectorsFreeOnDirTrack++;
@@ -2342,27 +2342,14 @@ main(int argc, char* argv[])
                 return -1;
             }
             const char *f = argv[++j];
-            if (strcasecmp(f, "d40") == 0) {
-                format_choice = IMAGE_D64;
-                d40 = true;
-            } else if (strcasecmp(f, "d41") == 0 || strcasecmp(f, "d64") == 0) {
-                format_choice = IMAGE_D64;
-            } else if (strcasecmp(f, "d71") == 0) {
-                format_choice = IMAGE_D71;
-            } else if (strcasecmp(f, "d81") == 0) {
-                format_choice = IMAGE_D81;
-            } else if (strcasecmp(f, "d80") == 0) {
-                format_choice = IMAGE_D80;
-            } else if (strcasecmp(f, "d82") == 0) {
-                format_choice = IMAGE_D82;
-            } else if (strcasecmp(f, "d60") == 0) {
-                format_choice = IMAGE_D60;
-            } else if (strcasecmp(f, "d90") == 0) {
-                format_choice = IMAGE_D90;
-            } else {
-                fprintf(stderr, "ERROR: Unknown image format %s for -D\n", f);
+            bool is_d40 = false;
+            int t = image_type_by_name(f, &is_d40);
+            if (t < 0) {
+                fprintf(stderr, "ERROR: Unknown image type %s for --image-type (-D): %s\n", f, image_type_names());
                 return -1;
             }
+            format_choice = t;
+            d40 = is_d40;
         } else if (strcmp(argv[j], "-4") == 0) {
             type = IMAGE_D64_EXTENDED_SPEED_DOS;
             modified = 1;
@@ -2474,6 +2461,27 @@ main(int argc, char* argv[])
         printf("Use -h for help.\n");
         return -1;
     }
+    {
+        /* --image-type and a new file name without extension: the
+           extension of the type (a folder as --convert target stays one) */
+        struct stat st;
+        const char *base = strrchr(imagepath, '/');
+        const char *base2 = strrchr(imagepath, '\\');
+        base = (base2 > base) ? base2 : base;
+        base = base ? base + 1 : imagepath;
+        size_t l = strlen(imagepath);
+        bool slash = l > 0 && (imagepath[l - 1] == '/' || imagepath[l - 1] == '\\');
+        if (format_choice >= 0 && stat(imagepath, &st) != 0 && strchr(base, '.') == NULL && *base && !slash) {
+            const char *ext = fmt((image_type)format_choice)->ext;
+            char *p = malloc(l + strlen(ext) + 1);
+            if (p == NULL) {
+                fprintf(stderr, "ERROR: Memory allocation error\n");
+                return -1;
+            }
+            snprintf(p, l + strlen(ext) + 1, "%s%s", imagepath, ext);
+            imagepath = p;
+        }
+    }
     if (dovalidate && !modified && num_files == 0 && num_patches == 0) {
         /* -V with nothing to write is --check */
         dovalidate = 0;
@@ -2500,19 +2508,9 @@ main(int argc, char* argv[])
         }
     } else if (strlen(imagepath) >= 4) {
         const char *ext = imagepath + strlen(imagepath) - 4;
-        int t = -1;
-        if (strcasecmp(ext, ".d71") == 0) {
-            t = IMAGE_D71;
-        } else if (strcasecmp(ext, ".d81") == 0) {
-            t = IMAGE_D81;
-        } else if (strcasecmp(ext, ".d80") == 0) {
-            t = IMAGE_D80;
-        } else if (strcasecmp(ext, ".d82") == 0) {
-            t = IMAGE_D82;
-        } else if (strcasecmp(ext, ".d90") == 0) {
-            t = IMAGE_D90;   /* VICE uses .d90 for both hard disks, see below */
-        } else if (strcasecmp(ext, ".d60") == 0) {
-            t = IMAGE_D60;
+        int t = image_type_by_ext(imagepath);
+        if (t == IMAGE_D64) {
+            t = -1;     /* the default, -4/-5 may have changed it */
         }
         if (t >= 0) {
             if (extended) {
@@ -2522,18 +2520,28 @@ main(int argc, char* argv[])
             type = t;
         }
     }
-    /* D9060 or D9090: an existing image tells by its size */
-    if (type == IMAGE_D60 || type == IMAGE_D90) {
+    /* the same extension for two formats (VICE): .d90 for the D9060 and
+       the D9090, .d82 for the 8250 and the 8280; an existing image tells
+       by its size */
+    if (type == IMAGE_D60 || type == IMAGE_D90 || type == IMAGE_D82 || type == IMAGE_D8280) {
         struct stat st;
         if (stat(imagepath, &st) == 0) {
-            if ((long)st.st_size == (long)image_size(IMAGE_D60)) {
-                type = IMAGE_D60;
-            } else if ((long)st.st_size == (long)image_size(IMAGE_D90)) {
-                type = IMAGE_D90;
+            static const image_type same_ext[][2] = {
+                { IMAGE_D60, IMAGE_D90 }, { IMAGE_D82, IMAGE_D8280 }
+            };
+            for (int k = 0; k < 2; k++) {
+                for (int m = 0; m < 2; m++) {
+                    if ((type == same_ext[k][0] || type == same_ext[k][1])
+                        && (long)st.st_size == (long)image_size(same_ext[k][m])) {
+                        type = same_ext[k][m];
+                    }
+                }
             }
         }
+    }
+    if (dos30(type)) {
         if (usedirtrack || shadowdirtrack) {
-            fprintf(stderr, "ERROR: -t and -d are not supported for hard disk images\n");
+            fprintf(stderr, "ERROR: -t and -d are not supported for DOS 3.0 images (D9060, D9090, 8280)\n");
             return -1;
         }
     }

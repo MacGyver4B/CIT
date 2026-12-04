@@ -232,6 +232,38 @@ hd_test() {
 }
 hd_test
 
+# 8280 (DOS 3.0, sectors 1-26 per side): the empty image byte identical to
+# VICE (c1541 d8280), blocks free as the DOS counts them (track 0 included,
+# directory track left out), files with --alloc dos in the same blocks as
+# VICE writes them (checked block by block; only buffer rests differ), REL
+# with a super side sector, round trip with every strategy
+d8280_test() {
+    rm -rf d82 && mkdir d82 && cd d82 || exit 2
+    "$CIT" --image-type 8280 -n test -i ab e > /dev/null 2>&1
+    if [ -f e.d82 ] && [ "$(cksum < e.d82 | cut -d' ' -f1)" = 3835323607 ]; then ok; else bad "8280: empty image differs from VICE"; fi
+    if "$CIT" e.d82 | grep -q "^3946 blocks free"; then ok; else bad "8280: blocks free"; fi
+    args=""
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        head -c $((i * 1700)) /dev/zero | tr '\000' "$(printf "\\$(printf %o $((64 + i)))")" > f$i
+        args="$args -f f$i -w f$i"
+    done
+    head -c 200000 /dev/zero | tr '\000' 'Z' > big
+    # shellcheck disable=SC2086
+    "$CIT" -q --image-type 8280 -n test -i ab --alloc dos $args -f big -w big d.d82 > /dev/null 2>&1
+    if [ "$(cksum < d.d82 | cut -d' ' -f1)" = 57886680 ]; then ok; else bad "8280: --alloc dos differs from the DOS"; fi
+    head -c 3000 /dev/urandom > a; head -c 100000 /dev/urandom > b; printf 'x,1\r\ny,2\r\n' > 'c[rs20].rel'
+    for alloc in cc1541 dos auto; do
+        rm -f t.d82 && rm -rf x && mkdir x
+        "$CIT" --image-type 8280 --alloc $alloc -n t -f a -w a -f b -w b -w 'c[rs20].rel' t.d82 > /dev/null 2>&1
+        if "$CIT" -V t.d82 > /dev/null 2>&1 && "$CIT" --check t.d82 > /dev/null 2>&1; then ok; else bad "8280 $alloc: -V or --check failed"; fi
+        (cd x && "$CIT" -X '*' ../t.d82 > /dev/null 2>&1)
+        if cmp -s x/a.prg a && cmp -s x/b.prg b && [ -f 'x/c[rs20].rel' ]; then ok; else bad "8280 $alloc: contents differ"; fi
+        if "$CIT" --layout c t.d82 | grep -q "super side sector"; then ok; else bad "8280 $alloc: no super side sector"; fi
+    done
+    cd .. && rm -rf d82
+}
+d8280_test
+
 # the tools: --sums, --layout, --block/--poke, --diff, --check, --json
 tools_test() {
     rm -rf tt && mkdir tt && cd tt || exit 2

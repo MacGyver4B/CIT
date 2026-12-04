@@ -29,7 +29,7 @@ type_from_size(long size, bool *error_table)
     static const struct {
         image_type type;
     } candidates[] = {
-        { IMAGE_D64 }, { IMAGE_D71 }, { IMAGE_D81 }, { IMAGE_D80 }, { IMAGE_D82 }, { IMAGE_D60 }, { IMAGE_D90 }
+        { IMAGE_D64 }, { IMAGE_D71 }, { IMAGE_D81 }, { IMAGE_D80 }, { IMAGE_D82 }, { IMAGE_D60 }, { IMAGE_D90 }, { IMAGE_D8280 }
     };
     for (unsigned int i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
         image_type t = candidates[i].type;
@@ -355,7 +355,7 @@ count_free_blocks(image_type type, const unsigned char *image)
 {
     int n = 0;
     for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
-        if ((int)t == dirtrack(type) && !fmt(type)->heads) {
+        if ((int)t == dirtrack(type) && !fmt(type)->free_with_dirtrack) {
             continue; /* the floppy DOS does not count it, DOS 3.0 does */
         }
         for (int s = 0; s < num_sectors(type, t); s++) {

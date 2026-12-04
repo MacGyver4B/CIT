@@ -30,28 +30,28 @@ static const char *error_name[] = {
 
 static const format_t formats[] = {
     [IMAGE_D64] = {
-        .name = "D64", .num_tracks = 35, .sides = 1,
+        .name = "D64", .ext = ".d64", .num_tracks = 35, .sides = 1,
         .zone = {{17, 21}, {24, 19}, {30, 18}, {35, 17}},
         .dir_track = 18, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x90, .id_offset = 0xa2, .dos_type = 'A',
         .default_id = "00#a02a"
     },
     [IMAGE_D64_EXTENDED_SPEED_DOS] = {
-        .name = "D64 (40 tracks, SpeedDOS BAM)", .num_tracks = 40, .sides = 1,
+        .name = "D64 (40 tracks, SpeedDOS BAM)", .ext = ".d64", .num_tracks = 40, .sides = 1,
         .zone = {{17, 21}, {24, 19}, {30, 18}, {40, 17}},
         .dir_track = 18, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x90, .id_offset = 0xa2, .dos_type = 0,
         .default_id = "00#a02a"
     },
     [IMAGE_D64_EXTENDED_DOLPHIN_DOS] = {
-        .name = "D64 (40 tracks, DolphinDOS BAM)", .num_tracks = 40, .sides = 1,
+        .name = "D64 (40 tracks, DolphinDOS BAM)", .ext = ".d64", .num_tracks = 40, .sides = 1,
         .zone = {{17, 21}, {24, 19}, {30, 18}, {40, 17}},
         .dir_track = 18, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x90, .id_offset = 0xa2, .dos_type = 0,
         .default_id = "00#a02a"
     },
     [IMAGE_D71] = {
-        .name = "D71", .num_tracks = 70, .sides = 2,
+        .name = "D71", .ext = ".d71", .num_tracks = 70, .sides = 2,
         .zone = {{17, 21}, {24, 19}, {30, 18}, {35, 17}, {52, 21}, {59, 19}, {65, 18}, {70, 17}},
         .dir_track = 18, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 6,
         .header_offset = 0x90, .id_offset = 0xa2, .dos_type = 'A',
@@ -59,7 +59,7 @@ static const format_t formats[] = {
         .default_id = "00#a02a"
     },
     [IMAGE_D81] = {
-        .name = "D81", .num_tracks = 80, .sides = 1,
+        .name = "D81", .ext = ".d81", .num_tracks = 80, .sides = 1,
         .zone = {{80, 40}},
         .dir_track = 40, .first_dir_sector = 3, .dir_interleave = 1, .file_interleave = 1,
         .header_offset = 0x04, .id_offset = 0x16, .dos_type = 'D',
@@ -69,7 +69,7 @@ static const format_t formats[] = {
     /* 8050 and 8250/SFD-1001 (DOS 2.7): header 39/0, BAM on track 38 (one
        block per 50 tracks), directory from 39/1 with interleave 3 */
     [IMAGE_D80] = {
-        .name = "D80", .num_tracks = 77, .sides = 1,
+        .name = "D80", .ext = ".d80", .num_tracks = 77, .sides = 1,
         .zone = {{39, 29}, {53, 27}, {64, 25}, {77, 23}},
         .dir_track = 39, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 5,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 'C',
@@ -77,7 +77,7 @@ static const format_t formats[] = {
         .default_id = "00#a02c"
     },
     [IMAGE_D82] = {
-        .name = "D82", .num_tracks = 154, .sides = 2,
+        .name = "D82", .ext = ".d82", .num_tracks = 154, .sides = 2,
         .zone = {{39, 29}, {53, 27}, {64, 25}, {77, 23}, {116, 29}, {130, 27}, {141, 25}, {154, 23}},
         .dir_track = 39, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 5,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 'C',
@@ -93,24 +93,115 @@ static const format_t formats[] = {
        head (free count, 32 bits). Same as VICE and as the N command of the
        DOS (which fills free blocks with $AA $55). */
     [IMAGE_D60] = {
-        .name = "D60", .num_tracks = 152, .sides = 1,
+        .name = "D60", .ext = ".d90", .num_tracks = 152, .sides = 1,
         .zone = {{152, 128}},
         .dir_track = 76, .first_dir_sector = 10, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
         .default_id = "00#a03a",
-        .track0 = true, .heads = 4, .header_sector = 20,
-        .surfaces = 4, .surface_shift = 5
+        .track0 = true, .header_sector = 20,
+        .surfaces = 4, .surface_shift = 5,
+        .family = FAM_DOS30, .bam_tracks = 12, .bam_offset = 16,
+        .dir_last_resort = true, .free_with_dirtrack = true
     },
     [IMAGE_D90] = {
-        .name = "D90", .num_tracks = 152, .sides = 1,
+        .name = "D90", .ext = ".d90", .num_tracks = 152, .sides = 1,
         .zone = {{152, 192}},
         .dir_track = 76, .first_dir_sector = 10, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
         .default_id = "00#a03a",
-        .track0 = true, .heads = 6, .header_sector = 20,
-        .surfaces = 6, .surface_shift = 5
+        .track0 = true, .header_sector = 20,
+        .surfaces = 6, .surface_shift = 5,
+        .family = FAM_DOS30, .bam_tracks = 8, .bam_offset = 16,
+        .dir_last_resort = true, .free_with_dirtrack = true
+    },
+    /* 8280 (DOS 3.0 of ROMs 300542/300543): tracks 0-76, two sides of 26
+       sectors numbered 1-26 with the side in bits 5-7. Pointer block 0/1,
+       bad sector list 0/2, header 38/20, directory from 38/10, BAM blocks
+       on 1/1, 26/1, 51/1, 76/1 for 25 tracks each. The first block of a
+       file alternately on 39 and 37 from sector 11; the directory track is
+       never used for files. Sectors below are indices (sector - 1 on side
+       0): header 19 = 38/20, directory 9 = 38/10. */
+    [IMAGE_D8280] = {
+        .name = "D82 (8280)", .ext = ".d82", .num_tracks = 76, .sides = 1,
+        .zone = {{76, 52}},
+        .dir_track = 38, .first_dir_sector = 9, .dir_interleave = 3, .file_interleave = 10,
+        .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
+        .default_id = "00#a03a",
+        .track0 = true, .header_sector = 19,
+        .surfaces = 2, .surface_shift = 5, .sector_base = 1,
+        .family = FAM_DOS30, .bam_tracks = 25, .bam_offset = 6,
+        .free_with_track0 = true
     },
 };
+
+/* --image-type: CBM model numbers (D9060/D9090 with their D), and the
+   earlier names of -D */
+static const struct {
+    const char *name;
+    image_type type;
+    bool d40;
+} type_names[] = {
+    { "2031", IMAGE_D64, true }, { "4040", IMAGE_D64, true }, { "3040", IMAGE_D64, true },
+    { "1540", IMAGE_D64, false }, { "1541", IMAGE_D64, false }, { "1570", IMAGE_D71, false },
+    { "1571", IMAGE_D71, false }, { "1581", IMAGE_D81, false }, { "8050", IMAGE_D80, false },
+    { "8250", IMAGE_D82, false }, { "1001", IMAGE_D82, false }, { "sfd1001", IMAGE_D82, false },
+    { "8280", IMAGE_D8280, false }, { "d9060", IMAGE_D60, false }, { "d9090", IMAGE_D90, false },
+    { "9060", IMAGE_D60, false }, { "9090", IMAGE_D90, false },
+    { "d40", IMAGE_D64, true }, { "d41", IMAGE_D64, false }, { "d64", IMAGE_D64, false },
+    { "d71", IMAGE_D71, false }, { "d81", IMAGE_D81, false }, { "d80", IMAGE_D80, false },
+    { "d82", IMAGE_D82, false }, { "d60", IMAGE_D60, false }, { "d90", IMAGE_D90, false },
+};
+
+/* image type of a name given to --image-type, -1 = unknown */
+int
+image_type_by_name(const char *name, bool *d40)
+{
+    for (size_t i = 0; i < sizeof type_names / sizeof type_names[0]; i++) {
+        if (strcasecmp(name, type_names[i].name) == 0) {
+            *d40 = type_names[i].d40;
+            return type_names[i].type;
+        }
+    }
+    return -1;
+}
+
+/* the model numbers for messages */
+const char *
+image_type_names(void)
+{
+    return "2031, 4040, 1541, 1571, 1581, 8050, 8250, 1001, 8280, D9060, D9090";
+}
+
+/* image type of a file name extension, -1 = none (.d90 is a D9090, .d82 an
+   8250: the size of an existing image decides, see cit.c) */
+int
+image_type_by_ext(const char *path)
+{
+    size_t l = strlen(path);
+    if (l < 4) {
+        return -1;
+    }
+    const char *ext = path + l - 4;
+    static const struct {
+        const char *ext;
+        image_type type;
+    } exts[] = {
+        { ".d64", IMAGE_D64 }, { ".d71", IMAGE_D71 }, { ".d81", IMAGE_D81 }, { ".d80", IMAGE_D80 },
+        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d60", IMAGE_D60 },
+    };
+    for (size_t i = 0; i < sizeof exts / sizeof exts[0]; i++) {
+        if (strcasecmp(ext, exts[i].ext) == 0) {
+            return exts[i].type;
+        }
+    }
+    return -1;
+}
+
+bool
+image_ext_known(const char *path)
+{
+    return image_type_by_ext(path) >= 0;
+}
 
 
 const format_t *
@@ -290,17 +381,8 @@ is_system_block(image_type type, int track, int sector)
             return true;
         }
     }
-    if (fmt(type)->heads) {
-        if (track == 0 && sector <= 1) {
-            return true; /* pointers and bad sector list */
-        }
-        for (int i = 0; i < hd_bam_blocks(type); i++) {
-            int t, s, low, high;
-            hd_bam_block(type, i, &t, &s, &low, &high);
-            if (track == t && sector == s) {
-                return true;
-            }
-        }
+    if (dos30(type)) {
+        return dos30_is_system_block(type, track, sector);
     }
     return false;
 }
@@ -513,43 +595,17 @@ ts_name(image_type type, int track, int sector)
  *   D80/D82 (8050/8250)   track 38, sectors 0, 3, 6, 9 for 50 tracks each,
  *                         5 bytes per track from offset 6
  */
-/* hard disks: BAM blocks, each for tracks_per_block tracks (track 0 included),
-   on the second track of their range, sector 0 (the last one on its first
-   track when that is the last track) */
-static int
-hd_tracks_per_block(image_type type)
-{
-    return 240 / (fmt(type)->heads * 5);
-}
-
-int
-hd_bam_blocks(image_type type)
-{
-    int tracks = image_num_tracks(type) + 1;
-    return (tracks + hd_tracks_per_block(type) - 1) / hd_tracks_per_block(type);
-}
-
-void
-hd_bam_block(image_type type, int i, int *track, int *sector, int *low, int *high)
-{
-    int tpb = hd_tracks_per_block(type);
-    *low = i * tpb;
-    *high = *low + tpb;
-    if (*high > (int)image_num_tracks(type) + 1) {
-        *high = image_num_tracks(type) + 1;
-    }
-    *track = *low + 1;
-    if (*track > (int)image_num_tracks(type)) {
-        *track = *low;
-    }
-    *sector = 0;
-}
-
 /* sector of the header on the directory track */
 int
 header_sector(image_type type)
 {
     return fmt(type)->header_sector;
+}
+
+bool
+dos30(image_type type)
+{
+    return fmt(type)->family == FAM_DOS30;
 }
 
 void
@@ -558,14 +614,8 @@ bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *
     int bam;
 
     *bit = sector;
-    if (fmt(type)->heads) {
-        int tpb = hd_tracks_per_block(type);
-        int t, s, low, high;
-        hd_bam_block(type, track / tpb, &t, &s, &low, &high);
-        bam = linear_sector(type, t, s) * BLOCKSIZE;
-        *count = bam + 16 + ((track - low) * fmt(type)->heads + sector / 32) * 5;
-        *bitmap = *count + 1;
-        *bit = sector % 32;
+    if (dos30(type)) {
+        dos30_bam_entry(type, track, sector, count, bitmap, bit);
         return;
     }
 
@@ -617,13 +667,8 @@ int
 bam_track_free(image_type type, const unsigned char *image, int track)
 {
     int count, bitmap, bit;
-    if (fmt(type)->heads) {
-        int n = 0;
-        for (int h = 0; h < fmt(type)->heads; h++) {
-            bam_entry(type, track, h * 32, &count, &bitmap, &bit);
-            n += image[count];
-        }
-        return n;
+    if (dos30(type)) {
+        return dos30_track_free(type, image, track);
     }
     bam_entry(type, track, 0, &count, &bitmap, &bit);
     return image[count];
@@ -737,10 +782,8 @@ update_directory(image_type type, unsigned char* image, unsigned char* header, u
     evalhexescape(id, pid, 5, FILENAMEEMPTYCHAR);
     memcpy(image + bam + get_header_offset(type), pheader, FILENAMEMAXSIZE);
     memcpy(image + bam + get_id_offset(type), pid, 5);
-    if (fmt(type)->heads) {
-        /* the hard disk keeps the id also in 0/0 */
-        image[linear_sector(type, 0, 0) * BLOCKSIZE + 10] = pid[0];
-        image[linear_sector(type, 0, 0) * BLOCKSIZE + 11] = pid[1];
+    if (dos30(type)) {
+        dos30_set_id(type, image, pid);
     }
 
     /* Set BAM message */
@@ -806,50 +849,8 @@ initialize_directory(image_type type, unsigned char* image, unsigned char* heade
         image[bam + 0x02] = 0x44;
         image[bam + 0x03] = 0xbb;
         image[bam + 0x06] = 0xc0;
-    } else if (fmt(type)->heads) {
-        /* hard disk: 0/0 points to directory, header and BAM, 0/1 is the
-           (empty) bad sector list, the header links to the directory */
-        unsigned int z = linear_sector(type, 0, 0) * BLOCKSIZE;
-        int bt, bs, low, high;
-        hd_bam_block(type, 0, &bt, &bs, &low, &high);
-        image[z + 0] = 0;
-        image[z + 1] = 1;
-        image[z + 2] = 0;
-        image[z + 3] = 0xff;
-        image[z + 4] = dirtrack(type);
-        image[z + 5] = first_dir_sector(type);
-        image[z + 6] = dirtrack(type);
-        image[z + 7] = header_sector(type);
-        image[z + 8] = bt;
-        image[z + 9] = bs;
-        memset(image + linear_sector(type, 0, 1) * BLOCKSIZE, 0xff, BLOCKSIZE);
-        image[dir + 0x00] = dirtrack(type);
-        image[dir + 0x01] = first_dir_sector(type);
-        image[dir + 0x16] = FILENAMEEMPTYCHAR;
-        image[dir + 0x17] = FILENAMEEMPTYCHAR;
-        for (int i = 0x1d; i <= 0x20; i++) {
-            image[dir + i] = FILENAMEEMPTYCHAR;
-        }
-        /* BAM chain: next, previous ($FF $FF at the ends), first track, last track + 1 */
-        int n = hd_bam_blocks(type);
-        for (int i = 0; i < n; i++) {
-            int t, sec;
-            hd_bam_block(type, i, &t, &sec, &low, &high);
-            unsigned int bam = linear_sector(type, t, sec) * BLOCKSIZE;
-            int nt = 0xff, ns = 0xff, pt = 0xff, ps = 0xff, l2, h2;
-            if (i + 1 < n) {
-                hd_bam_block(type, i + 1, &nt, &ns, &l2, &h2);
-            }
-            if (i > 0) {
-                hd_bam_block(type, i - 1, &pt, &ps, &l2, &h2);
-            }
-            image[bam + 0] = nt;
-            image[bam + 1] = ns;
-            image[bam + 2] = pt;
-            image[bam + 3] = ps;
-            image[bam + 4] = low;
-            image[bam + 5] = high;
-        }
+    } else if (dos30(type)) {
+        dos30_format(type, image);
     } else if (type == IMAGE_D80 || type == IMAGE_D82) {
         /* header 39/0 links to the first BAM block */
         image[dir + 0x00] = fmt(type)->bam_block[0].track;
@@ -902,13 +903,13 @@ initialize_directory(image_type type, unsigned char* image, unsigned char* heade
                 mark_sector(type, image, fmt(type)->second_bam_track, s, 0 /* not free */);
             }
         }
-    } else if (fmt(type)->heads) {
-        mark_sector(type, image, 0, 0, 0 /* not free */);
-        mark_sector(type, image, 0, 1, 0 /* not free */);
-        for (int i = 0; i < hd_bam_blocks(type); i++) {
-            int t, sec, low, high;
-            hd_bam_block(type, i, &t, &sec, &low, &high);
-            mark_sector(type, image, t, sec, 0 /* not free */);
+    } else if (dos30(type)) {
+        for (int t = 0; t <= (int)image_num_tracks(type); t++) {
+            for (int sec = 0; sec < num_sectors(type, t); sec++) {
+                if (dos30_is_system_block(type, t, sec)) {
+                    mark_sector(type, image, t, sec, 0 /* not free */);
+                }
+            }
         }
     } else {
         for (int i = 0; i < fmt(type)->num_bam_blocks; i++) {
@@ -1046,7 +1047,7 @@ new_dir_slot(image_type type, unsigned char* image, int dir_sector_interleave, i
     /* allocate new dir block */
     int last_sector = *dirsector;
     int next_sector = -1;
-    if (alloc_mode != ALLOC_CC1541 && fmt(type)->heads) {
+    if (alloc_mode != ALLOC_CC1541 && dos30(type)) {
         /* NXDRBK of DOS 3.0: NXTDS with increment 3 from the last block */
         int t = dirtrack(type);
         int sec = last_sector;

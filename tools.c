@@ -1553,8 +1553,8 @@ tool_json(image_type type, const unsigned char *image)
         exit(-1);
     }
     int free_blocks = 0;
-    for (int t = first_data_track(type); t <= (int)image_num_tracks(type); t++) {
-        if ((int)t != dirtrack(type) || fmt(type)->heads) {
+    for (int t = fmt(type)->free_with_track0 ? 0 : first_data_track(type); t <= (int)image_num_tracks(type); t++) {
+        if ((int)t != dirtrack(type) || fmt(type)->free_with_dirtrack) {
             free_blocks += bam_track_free(type, image, t);
         }
     }

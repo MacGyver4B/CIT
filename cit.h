@@ -204,7 +204,9 @@ typedef enum {
     IMAGE_D80,
     IMAGE_D82,
     IMAGE_D60,                  /* D9060 hard disk (DOS 3.0), 4 heads */
-    IMAGE_D90                   /* D9090 hard disk (DOS 3.0), 6 heads */
+    IMAGE_D90,                  /* D9090 hard disk (DOS 3.0), 6 heads */
+    IMAGE_D8280,                /* 8280 8" floppy (DOS 3.0), 2 sides */
+    IMAGE_NUM_TYPES
 } image_type;
 
 
@@ -218,8 +220,17 @@ typedef enum {
  */
 #define MAXZONES 8
 
+/* the DOS family of a format: what its BAM, header and allocation look like */
+typedef enum {
+    FAM_CBM,                    /* DOS 1 and 2.x, 1571, 1581: header and BAM on the directory track */
+    FAM_DOS30,                  /* DOS 3.0: D9060/D9090, 8280; pointer block and bad sector list on track 0 */
+    FAM_HD                      /* HD-DOS: 8061/8062, 8070; volume label on track 0 */
+} dos_family;
+
 typedef struct {
     const char *name;           /* image type as shown to the user */
+    const char *ext;            /* file name extension of a new image */
+    dos_family family;
     int num_tracks;             /* tracks of the whole image (both sides) */
     int sides;                  /* 2: second side starts at num_tracks/2+1 */
     struct {
@@ -244,8 +255,17 @@ typedef struct {
        directory, header and BAM, 0/1 lists the bad sectors); a sector number
        is head * 32 + sector of the head, the BAM has an entry per head */
     bool track0;
-    int heads;                  /* 0 = floppy */
     int header_sector;          /* header on dir_track/header_sector */
+    /* DOS 3.0: BAM blocks of bam_tracks tracks each (track 0 included), on
+       the second track of their range, entries (count + 32 bits per track
+       and surface) from bam_offset; the directory track is the last
+       resort for files (D9060/D9090, not the 8280); blocks free count the
+       directory track (D9060/D9090) */
+    int bam_tracks;
+    int bam_offset;
+    bool dir_last_resort;
+    bool free_with_dirtrack;
+    bool free_with_track0;      /* blocks free count track 0 (8280) */
     /* sector numbers on disk: surfaces (heads or sides) counted in the
        sector number, the surface in the bits from surface_shift up, the
        sectors of a surface from sector_base; 0/0/0 = the index itself.
@@ -289,6 +309,10 @@ void print_filename(FILE *file, unsigned char* pfilename);
 
 /* image.c: format table, geometry, BAM, directory and validation */
 const format_t * fmt(image_type type);
+int image_type_by_name(const char *name, bool *d40);
+const char *image_type_names(void);
+bool image_ext_known(const char *path);
+int image_type_by_ext(const char *path);
 unsigned int image_num_tracks(image_type type);
 int first_track(image_type type);
 int first_data_track(image_type type);
@@ -470,8 +494,19 @@ bool swap_dir_entries(image_type type, unsigned char *image, const unsigned char
 bool move_dir_entry(image_type type, unsigned char *image, int from, int to);
 int bam_track_free(image_type type, const unsigned char *image, int track);
 int header_sector(image_type type);
-int hd_bam_blocks(image_type type);
-void hd_bam_block(image_type type, int i, int *track, int *sector, int *low, int *high);
+bool dos30(image_type type);
+
+/* dos30.c: DOS 3.0 (D9060/D9090, 8280) */
+int dos30_bam_blocks(image_type type);
+void dos30_bam_block(image_type type, int i, int *track, int *sector, int *low, int *high);
+void dos30_bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *bit);
+int dos30_track_free(image_type type, const unsigned char *image, int track);
+bool dos30_is_system_block(image_type type, int track, int sector);
+void dos30_format(image_type type, unsigned char *image);
+void dos30_set_id(image_type type, unsigned char *image, const unsigned char *id);
+bool dos30_first_block(image_type type, const unsigned char *image, int *track, int *sector);
+bool dos30_next_block(image_type type, const unsigned char *image, int *track, int *sector, int increment);
+int dos30_next_on_track(image_type type, const unsigned char *image, int track, int sector, int increment);
 int linear_sector(image_type type, int track, int sector);
 int sector_code(image_type type, int track, int sector);
 int sector_index(image_type type, int track, int code);
