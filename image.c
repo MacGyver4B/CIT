@@ -121,6 +121,18 @@ static const format_t formats[] = {
        file alternately on 39 and 37 from sector 11; the directory track is
        never used for files. Sectors below are indices (sector - 1 on side
        0): header 19 = 38/20, directory 9 = 38/10. */
+    /* 2040/3040 (DOS 1): like the 4040, but 20 sectors on tracks 18-24,
+       format byte $01 and two blanks instead of the DOS version behind
+       the id (N command at $F966); NXTDS gives up after 2 passes; no REL
+       files */
+    [IMAGE_D67] = {
+        .name = "D67", .ext = ".d67", .num_tracks = 35, .sides = 1,
+        .zone = {{17, 21}, {24, 20}, {30, 18}, {35, 17}},
+        .dir_track = 18, .first_dir_sector = 1, .dir_interleave = 3, .file_interleave = 10,
+        .header_offset = 0x90, .id_offset = 0xa2, .dos_type = 0x01,
+        .default_id = "00  #a0",
+        .dos_passes = 2, .no_rel = true
+    },
     [IMAGE_D8280] = {
         .name = "D82 (8280)", .ext = ".d82", .num_tracks = 76, .sides = 1,
         .zone = {{76, 52}},
@@ -141,7 +153,8 @@ static const struct {
     image_type type;
     bool d40;
 } type_names[] = {
-    { "2031", IMAGE_D64, true }, { "4040", IMAGE_D64, true }, { "3040", IMAGE_D64, true },
+    { "2040", IMAGE_D67, false }, { "3040", IMAGE_D67, false }, { "d67", IMAGE_D67, false },
+    { "2031", IMAGE_D64, true }, { "4040", IMAGE_D64, true },
     { "1540", IMAGE_D64, false }, { "1541", IMAGE_D64, false }, { "1570", IMAGE_D71, false },
     { "1571", IMAGE_D71, false }, { "1581", IMAGE_D81, false }, { "8050", IMAGE_D80, false },
     { "8250", IMAGE_D82, false }, { "1001", IMAGE_D82, false }, { "sfd1001", IMAGE_D82, false },
@@ -169,7 +182,7 @@ image_type_by_name(const char *name, bool *d40)
 const char *
 image_type_names(void)
 {
-    return "2031, 4040, 1541, 1571, 1581, 8050, 8250, 1001, 8280, D9060, D9090";
+    return "2040, 3040, 2031, 4040, 1541, 1571, 1581, 8050, 8250, 1001, 8280, D9060, D9090";
 }
 
 /* image type of a file name extension, -1 = none (.d90 is a D9090, .d82 an
@@ -187,7 +200,7 @@ image_type_by_ext(const char *path)
         image_type type;
     } exts[] = {
         { ".d64", IMAGE_D64 }, { ".d71", IMAGE_D71 }, { ".d81", IMAGE_D81 }, { ".d80", IMAGE_D80 },
-        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d60", IMAGE_D60 },
+        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d60", IMAGE_D60 }, { ".d67", IMAGE_D67 },
     };
     for (size_t i = 0; i < sizeof exts / sizeof exts[0]; i++) {
         if (strcasecmp(ext, exts[i].ext) == 0) {
@@ -875,7 +888,7 @@ initialize_directory(image_type type, unsigned char* image, unsigned char* heade
     } else {
         image[dir + 0x00] = dirtrack(type);
         image[dir + 0x01] = 1;
-        image[dir + 0x02] = 0x41;
+        image[dir + 0x02] = fmt(type)->dos_type ? fmt(type)->dos_type : 0x41;
         image[dir + 0x03] = (type == IMAGE_D71) ? 0x80 : 0x00;
 
         image[dir + 0xa0] = FILENAMEEMPTYCHAR;

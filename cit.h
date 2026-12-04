@@ -206,6 +206,7 @@ typedef enum {
     IMAGE_D60,                  /* D9060 hard disk (DOS 3.0), 4 heads */
     IMAGE_D90,                  /* D9090 hard disk (DOS 3.0), 6 heads */
     IMAGE_D8280,                /* 8280 8" floppy (DOS 3.0), 2 sides */
+    IMAGE_D67,                  /* 2040/3040 (DOS 1) */
     IMAGE_NUM_TYPES
 } image_type;
 
@@ -266,6 +267,8 @@ typedef struct {
     bool dir_last_resort;
     bool free_with_dirtrack;
     bool free_with_track0;      /* blocks free count track 0 (8280) */
+    int dos_passes;             /* passes of NXTDS over the disk, 0 = 3 (DOS 1: 2) */
+    bool no_rel;                /* the DOS has no REL files (DOS 1) */
     /* sector numbers on disk: surfaces (heads or sides) counted in the
        sector number, the surface in the bits from surface_shift up, the
        sectors of a surface from sector_base; 0/0/0 = the index itself.

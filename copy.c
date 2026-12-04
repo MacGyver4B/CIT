@@ -29,7 +29,7 @@ type_from_size(long size, bool *error_table)
     static const struct {
         image_type type;
     } candidates[] = {
-        { IMAGE_D64 }, { IMAGE_D71 }, { IMAGE_D81 }, { IMAGE_D80 }, { IMAGE_D82 }, { IMAGE_D60 }, { IMAGE_D90 }, { IMAGE_D8280 }
+        { IMAGE_D64 }, { IMAGE_D71 }, { IMAGE_D81 }, { IMAGE_D80 }, { IMAGE_D82 }, { IMAGE_D60 }, { IMAGE_D90 }, { IMAGE_D8280 }, { IMAGE_D67 }
     };
     for (unsigned int i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
         image_type t = candidates[i].type;

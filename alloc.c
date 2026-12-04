@@ -95,7 +95,7 @@ dos_next_block(image_type type, const unsigned char *image, int *track, int *sec
     int dt = dirtrack(type);
     int t = *track;
     int s = *sector;
-    int passes = 3;
+    int passes = fmt(type)->dos_passes ? fmt(type)->dos_passes : 3;
     while (dos_free_blocks(type, image, t) == 0) {
         if (t == dt) {
             return false;

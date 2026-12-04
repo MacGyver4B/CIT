@@ -264,6 +264,30 @@ d8280_test() {
 }
 d8280_test
 
+# 2040/3040 (DOS 1, D67): empty image byte identical to VICE (c1541 d67),
+# 670 blocks free, --alloc dos in the same blocks as the real DOS 1 (an
+# image written by the 2040 in VICE gave the same layout), no REL files
+d67_test() {
+    rm -rf d67 && mkdir d67 && cd d67 || exit 2
+    "$CIT" --image-type 2040 -n test -i ab e > /dev/null 2>&1
+    if [ -f e.d67 ] && [ "$(cksum < e.d67 | cut -d' ' -f1)" = 797299535 ]; then ok; else bad "D67: empty image differs from VICE"; fi
+    if "$CIT" e.d67 | grep -q "^670 blocks free"; then ok; else bad "D67: blocks free"; fi
+    for i in 1 2 3; do head -c $((i * 15000)) /dev/zero | tr '\000' "$(printf "\\$(printf %o $((64 + i)))")" > g$i; done
+    "$CIT" -q --image-type 2040 -n test -i ab --alloc dos -f g1 -w g1 -f g2 -w g2 -f g3 -w g3 d.d67 > /dev/null 2>&1
+    if [ "$(cksum < d.d67 | cut -d' ' -f1)" = 2871209204 ]; then ok; else bad "D67: --alloc dos differs"; fi
+    printf 'x\r' > 'r[rs10].rel'
+    if "$CIT" -q -w 'r[rs10].rel' e.d67 > /dev/null 2>&1; then bad "D67: a REL file must be refused"; else ok; fi
+    for alloc in cc1541 dos auto; do
+        rm -f t.d67 && rm -rf x && mkdir x
+        "$CIT" --alloc $alloc -n t -f a -w g1 -f b -w g3 t.d67 > /dev/null 2>&1
+        if "$CIT" -V t.d67 > /dev/null 2>&1 && "$CIT" --check t.d67 > /dev/null 2>&1; then ok; else bad "D67 $alloc: -V or --check failed"; fi
+        (cd x && "$CIT" -X '*' ../t.d67 > /dev/null 2>&1)
+        if cmp -s x/a.prg g1 && cmp -s x/b.prg g3; then ok; else bad "D67 $alloc: contents differ"; fi
+    done
+    cd .. && rm -rf d67
+}
+d67_test
+
 # the tools: --sums, --layout, --block/--poke, --diff, --check, --json
 tools_test() {
     rm -rf tt && mkdir tt && cd tt || exit 2

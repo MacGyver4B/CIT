@@ -1177,6 +1177,10 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
 
             if ((file->filetype & 7) == FILETYPEREL && !(file->filetype & FILETYPETRANSWARPMASK)) {
                 /* REL: data and a new index (side sectors) in one go */
+                if (fmt(type)->no_rel) {
+                    fprintf(stderr, "ERROR: REL file %s: the DOS of a %s image has no REL files\n", file->alocalname, fmt(type)->name);
+                    exit(-1);
+                }
                 if (file->record_length < 1 || file->record_length > 254) {
                     fprintf(stderr, "ERROR: REL file %s needs a record length (1-254)\n", file->alocalname);
                     exit(-1);
