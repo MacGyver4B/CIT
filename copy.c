@@ -95,8 +95,8 @@ read_chain(image_type type, const unsigned char *image, int track, int sector, u
     int size = 0;
     int capacity = 0;
     *data = NULL;
-    while (track != 0) {
-        if (track > (int)image_num_tracks(type) || sector >= num_sectors(type, track)) {
+    while (track != no_track(type)) {
+        if (track > (int)image_num_tracks(type) || linear_sector(type, track, sector) < 0) {
             return -1;
         }
         int b = linear_sector(type, track, sector);
@@ -105,7 +105,7 @@ read_chain(image_type type, const unsigned char *image, int track, int sector, u
         }
         used[b] = 1;
         const unsigned char *block = image + b * BLOCKSIZE;
-        int n = (block[0] == 0) ? block[1] - 1 : BLOCKSIZE - BLOCKOVERHEAD;
+        int n = link_is_end(type, block) ? link_last(type, block) - 1 : BLOCKSIZE - BLOCKOVERHEAD;
         if (n < 0) {
             n = 0;
         }
@@ -119,8 +119,7 @@ read_chain(image_type type, const unsigned char *image, int track, int sector, u
         }
         memcpy(*data + size, block + 2, n);
         size += n;
-        track = block[0];
-        sector = block[1];
+        link_get(type, block, &track, &sector);
     }
     return size;
 }
@@ -189,8 +188,7 @@ read_source_files(image_type type, const unsigned char *image, source_file **out
         memcpy(f->name, e + FILENAMEOFFSET, FILENAMEMAXSIZE);
         f->record_length = e[0x17];
         f->shown_blocks = e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8);
-        f->start_track = e[FILETRACKOFFSET];
-        f->start_sector = e[FILESECTOROFFSET];
+        ts_get(type, e + FILETRACKOFFSET, &f->start_track, &f->start_sector);
         if ((ft & 7) == FILETYPECBM && type == IMAGE_D81 && (ft & 0x80)) {
             /* a 1581 partition: a range of blocks without a chain */
             f->kind = ENTRY_DUMMY;
@@ -198,9 +196,9 @@ read_source_files(image_type type, const unsigned char *image, source_file **out
             n++;
             continue;
         }
-        if (f->start_track == 0 || !(ft & 0x80) || (ft & 7) == FILETYPEDEL) {
+        if (f->start_track == no_track(type) || !(ft & 0x80) || (ft & 7) == FILETYPEDEL) {
             /* no blocks, unclosed or DEL: the entry only */
-            if (f->start_track != 0 && !(ft & 0x80)) {
+            if (f->start_track != no_track(type) && !(ft & 0x80)) {
                 fprintf(stderr, "WARNING: Unclosed file \"%s\": only the directory entry is copied\n", aname);
             }
             f->kind = ENTRY_DUMMY;
@@ -863,7 +861,9 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
         if (filetype == FILETYPEDEL) {
             continue;
         }
-        if ((filetype & 7) == 0 && image[dirblock + FILETRACKOFFSET] == (unsigned)dirtrack(type)) {
+        int et, es;
+        ts_get(type, image + dirblock + FILETRACKOFFSET, &et, &es);
+        if ((filetype & 7) == 0 && et == dirtrack(type)) {
             continue; /* a separator line pointing into the directory: no file */
         }
         if ((filetype & 7) == FILETYPECBM && type == IMAGE_D81) {
@@ -889,8 +889,8 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
             } else {
                 snprintf(name, sizeof name, "%s", afilename);
             }
-            unsigned int track = image[dirblock + FILETRACKOFFSET];
-            int sector = image[dirblock + FILESECTOROFFSET];
+            int track, sector;
+            ts_get(type, image + dirblock + FILETRACKOFFSET, &track, &sector);
             unsigned int last_track;
             int last_sector;
             int result = validate_sector_chain(type, image, blockmap, track, sector, &last_track, &last_sector);
@@ -903,8 +903,9 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
             int size = 0;
             for (;;) {
                 const unsigned char *block = image + linear_sector(type, track, sector) * BLOCKSIZE;
-                bool last = (track == last_track && sector == last_sector);
-                int n = last ? block[1] - 1 : BLOCKSIZE - BLOCKOVERHEAD;
+                bool last = (track == (int)last_track && sector == last_sector);
+                int n = last ? (link_is_end(type, block) ? link_last(type, block) : block[SECTORLINKOFFSET]) - 1
+                        : BLOCKSIZE - BLOCKOVERHEAD;
                 n = n < 0 ? 0 : n;
                 unsigned char *d = realloc(data, (size_t)size + n + 1);
                 if (d == NULL) {
@@ -917,8 +918,7 @@ extract_files(image_type type, unsigned char *image, char *patterns[], const boo
                 if (last) {
                     break;
                 }
-                track = block[0];
-                sector = block[1];
+                link_get(type, block, &track, &sector);
             }
             if (converted[p]) {
                 if (result != VALID) {

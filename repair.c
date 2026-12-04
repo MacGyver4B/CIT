@@ -48,10 +48,28 @@ static int changes;
 static int
 blk(int t, int s)
 {
-    if (t == 0) {
+    if (t == no_track(T)) {
         return -1;
     }
     return linear_sector(T, t, s);
+}
+
+/* the block the link of d points to, -1 at the end or for a bad link */
+static int
+next_blk(const unsigned char *d)
+{
+    int t, s;
+    if (!link_get(T, d, &t, &s)) {
+        return -1;
+    }
+    return linear_sector(T, t, s);
+}
+
+/* the start block of a directory entry or a pair in an index block */
+static void
+pair(const unsigned char *p, int *t, int *s)
+{
+    ts_get(T, p, t, s);
 }
 
 static unsigned char *
@@ -78,7 +96,7 @@ probe(int t, int s, bool old_bam, bool *clean)
     char *seen = calloc(nb, 1);
     int n = 0;
     *clean = false;
-    while (t != 0) {
+    while (t != no_track(T)) {
         int b = blk(t, s);
         if (b < 0 || seen[b] || owner[b] != 0 || (old_bam && is_sector_free(T, I, t, s, 0, 0))) {
             free(seen);
@@ -86,8 +104,7 @@ probe(int t, int s, bool old_bam, bool *clean)
         }
         seen[b] = 1;
         n++;
-        t = I[b * BLOCKSIZE];
-        s = I[b * BLOCKSIZE + 1];
+        link_get(T, I + b * BLOCKSIZE, &t, &s);
     }
     free(seen);
     *clean = true;
@@ -110,13 +127,12 @@ take(int t, int s, int number, bool *cut)
         owner[b] = number;
         n++;
         unsigned char *d = I + b * BLOCKSIZE;
-        if (d[0] == 0) {
+        if (link_is_end(T, d)) {
             return n;
         }
-        int nbk = blk(d[0], d[1]);
+        int nbk = next_blk(d);
         if (nbk < 0 || owner[nbk] != 0) {
-            d[0] = 0;
-            d[1] = 0xff;
+            link_set_end(T, d, 0xff);
             *cut = true;
             return n;
         }
@@ -131,8 +147,7 @@ untake(int t, int s, int number)
     int b = blk(t, s);
     while (b >= 0 && owner[b] == number) {
         owner[b] = 0;
-        unsigned char *d = I + b * BLOCKSIZE;
-        b = blk(d[0], d[1]);
+        b = next_blk(I + b * BLOCKSIZE);
     }
 }
 
@@ -171,13 +186,11 @@ dir_blocks(ts_block *list, int max)
     int n = 0;
     int t = dirtrack(T);
     int s = first_dir_sector(T);
-    while (t != 0 && n < max) {
+    while (t != no_track(T) && n < max) {
         list[n].track = t;
         list[n].sector = s;
         n++;
-        unsigned char *d = block(t, s);
-        t = d[0];
-        s = d[1];
+        link_get(T, block(t, s), &t, &s);
     }
     return n;
 }
@@ -218,7 +231,7 @@ add_entry(const unsigned char *name, int type, int t, int s, int blocks, int num
     }
     if (e == NULL) {
         /* a new directory block on the directory track */
-        int nt = 0;
+        int nt = -1;
         int ns = 0;
         int t0 = dirtrack(T);
         for (int ss = 0; ss < num_sectors(T, t0); ss++) {
@@ -229,16 +242,15 @@ add_entry(const unsigned char *name, int type, int t, int s, int blocks, int num
                 break;
             }
         }
-        if (nt == 0) {
+        if (nt < 0) {
             printf("  no room in the directory for a new entry\n");
             return false;
         }
         unsigned char *last = block(dl[nd - 1].track, dl[nd - 1].sector);
-        last[0] = nt;
-        last[1] = ns;
+        link_set(T, last, nt, ns);
         unsigned char *d = block(nt, ns);
         memset(d, 0, BLOCKSIZE);
-        d[1] = 0xff;
+        link_set_end(T, d, 0xff);
         owner[linear_sector(T, nt, ns)] = -1;
         e = d;
     }
@@ -248,8 +260,7 @@ add_entry(const unsigned char *name, int type, int t, int s, int blocks, int num
     e[0] = link0;                   /* the first entry holds the block link */
     e[1] = link1;
     e[FILETYPEOFFSET] = 0x80 | type;
-    e[FILETRACKOFFSET] = t;
-    e[FILESECTOROFFSET] = s;
+    ts_set(T, e + FILETRACKOFFSET, t, s);
     memcpy(e + FILENAMEOFFSET, name, FILENAMEMAXSIZE);
     set_blocks(e, blocks);
     (void)number;
@@ -303,13 +314,15 @@ index_data(const unsigned char *e, ts_block *data, int max)
     int n = 0;
     for (int i = first; i < ni; i++) {
         unsigned char *ss = block(index[i].track, index[i].sector);
-        int last = (ss[0] == 0) ? ss[1] : 255;
+        int last = link_is_end(T, ss) ? link_last(T, ss) : 255;
         for (int p = SS_FIRST_DATA; p + 1 <= last && n < max; p += 2) {
-            if (ss[p] == 0) {
+            int dt, ds;
+            pair(ss + p, &dt, &ds);
+            if (dt == no_track(T)) {
                 break;
             }
-            data[n].track = ss[p];
-            data[n].sector = ss[p + 1];
+            data[n].track = dt;
+            data[n].sector = ds;
             n++;
         }
     }
@@ -340,12 +353,11 @@ index_sane(const unsigned char *e, int *ndata)
             ok = false;
             break;
         }
-        int last = (ss[0] == 0) ? ss[1] : 255;
-        if (ss[0] != 0 && last != 255) {
-            ok = false;
-        }
+        int last = link_is_end(T, ss) ? link_last(T, ss) : 255;
         for (int p = SS_FIRST_DATA; p + 1 <= last; p += 2) {
-            int b = blk(ss[p], ss[p + 1]);
+            int dt, ds;
+            pair(ss + p, &dt, &ds);
+            int b = blk(dt, ds);
             if (b < 0 || seen[b] || owner[b] != 0) {
                 ok = false;
                 break;
@@ -354,7 +366,7 @@ index_sane(const unsigned char *e, int *ndata)
             n++;
         }
         /* all but the last side sector are full */
-        if (ss[0] != 0 && n != (i - first + 1) * SS_DATA_BLOCKS) {
+        if (!link_is_end(T, ss) && n != (i - first + 1) * SS_DATA_BLOCKS) {
             ok = false;
         }
     }
@@ -366,8 +378,8 @@ index_sane(const unsigned char *e, int *ndata)
 static void
 repair_rel(unsigned char *e, int number)
 {
-    int t = e[FILETRACKOFFSET];
-    int s = e[FILESECTOROFFSET];
+    int t, s;
+    pair(e + FILETRACKOFFSET, &t, &s);
     bool data_ok;
     int n = probe(t, s, false, &data_ok);
     const char *r = rel_check_index(T, I, e);
@@ -397,8 +409,7 @@ repair_rel(unsigned char *e, int number)
         rb->entry = e;
         rb->number = number;
         rb->ndata = n;
-        rb->old_track = e[REL_SS_TRACK];
-        rb->old_sector = e[REL_SS_SECTOR];
+        pair(e + REL_SS_TRACK, &rb->old_track, &rb->old_sector);
         rb->data = malloc(sizeof(ts_block) * (n ? n : 1));
         take(t, s, number, &cut);
         int ct = t;
@@ -406,9 +417,7 @@ repair_rel(unsigned char *e, int number)
         for (int k = 0; k < n; k++) {
             rb->data[k].track = ct;
             rb->data[k].sector = cs;
-            unsigned char *d = block(ct, cs);
-            ct = d[0];
-            cs = d[1];
+            link_get(T, block(ct, cs), &ct, &cs);
         }
         return;
     }
@@ -432,19 +441,16 @@ repair_rel(unsigned char *e, int number)
         for (int k = 0; k < nl; k++) {
             unsigned char *d = block(listed[k].track, listed[k].sector);
             if (k + 1 < nl) {
-                d[0] = listed[k + 1].track;
-                d[1] = listed[k + 1].sector;
-            } else if (d[0] != 0) {
-                d[0] = 0;
-                d[1] = 0xff;
+                link_set(T, d, listed[k + 1].track, listed[k + 1].sector);
+            } else if (!link_is_end(T, d)) {
+                link_set_end(T, d, 0xff);
             }
             owner[linear_sector(T, listed[k].track, listed[k].sector)] = number;
         }
         for (int i = 0; i < ni; i++) {
             owner[linear_sector(T, index[i].track, index[i].sector)] = number;
         }
-        e[FILETRACKOFFSET] = listed[0].track;
-        e[FILESECTOROFFSET] = listed[0].sector;
+        ts_set(T, e + FILETRACKOFFSET, listed[0].track, listed[0].sector);
         say(e, number, "REL data chain linked anew from the side sectors");
         free(listed);
         return;
@@ -452,21 +458,20 @@ repair_rel(unsigned char *e, int number)
 
     /* both broken: the data as USR, the side sectors as DEL of the same name */
     nl = index_data(e, listed, maxd);           /* what the index still lists */
-    int sst = e[REL_SS_TRACK];
-    int sss = e[REL_SS_SECTOR];
+    int sst, sss;
+    pair(e + REL_SS_TRACK, &sst, &sss);
     int taken = take(t, s, number, &cut);
     unsigned char name[FILENAMEMAXSIZE];
     memcpy(name, e + FILENAMEOFFSET, FILENAMEMAXSIZE);
     if (taken == 0) {
         e[FILETYPEOFFSET] = 0x80 | FILETYPEDEL;
-        e[FILETRACKOFFSET] = dirtrack(T);
-        e[FILESECTOROFFSET] = header_sector(T);
+        ts_set(T, e + FILETRACKOFFSET, dirtrack(T), header_sector(T));
         set_blocks(e, 0);
     } else {
         e[FILETYPEOFFSET] = (e[FILETYPEOFFSET] & 0xf8) | FILETYPEUSR;
         set_blocks(e, taken);
     }
-    e[REL_SS_TRACK] = 0;
+    e[REL_SS_TRACK] = 0;            /* no index any more */
     e[REL_SS_SECTOR] = 0;
     say(e, number, "REL with both chains broken: data kept as USR, side sectors as DEL of the same name");
     bool icut;
@@ -486,8 +491,7 @@ repair_rel(unsigned char *e, int number)
             }
             owner[b] = number;
             if (prev >= 0) {
-                I[prev * BLOCKSIZE] = listed[k].track;
-                I[prev * BLOCKSIZE + 1] = listed[k].sector;
+                link_set(T, I + prev * BLOCKSIZE, listed[k].track, listed[k].sector);
             } else {
                 first = k;
             }
@@ -495,9 +499,8 @@ repair_rel(unsigned char *e, int number)
             cnt++;
         }
         if (prev >= 0) {
-            if (I[prev * BLOCKSIZE] != 0) {
-                I[prev * BLOCKSIZE] = 0;
-                I[prev * BLOCKSIZE + 1] = 0xff;
+            if (!link_is_end(T, I + prev * BLOCKSIZE)) {
+                link_set_end(T, I + prev * BLOCKSIZE, 0xff);
             }
             unsigned char nn[FILENAMEMAXSIZE];
             int k = 2;
@@ -527,7 +530,7 @@ rel_rebuild_index(rel_rebuild *rb)
     int nold = 0;
     int ot = rb->old_track;
     int os = rb->old_sector;
-    while (ot != 0 && nold < REL_MAX_INDEX_BLOCKS) {
+    while (ot != no_track(T) && nold < REL_MAX_INDEX_BLOCKS) {
         int b = blk(ot, os);
         if (b < 0 || owner[b] != 0) {
             break;
@@ -536,8 +539,7 @@ rel_rebuild_index(rel_rebuild *rb)
         old[nold].sector = os;
         nold++;
         owner[b] = -3;                  /* reserved while walking */
-        ot = I[b * BLOCKSIZE];
-        os = I[b * BLOCKSIZE + 1];
+        link_get(T, I + b * BLOCKSIZE, &ot, &os);
     }
     for (int k = 0; k < nold; k++) {
         owner[linear_sector(T, old[k].track, old[k].sector)] = 0;
@@ -573,39 +575,31 @@ rel_rebuild_index(rel_rebuild *rb)
             count = SS_DATA_BLOCKS;
         }
         if (j + 1 < nss) {
-            b[0] = ss[j + 1].track;
-            b[1] = ss[j + 1].sector;
+            link_set(T, b, ss[j + 1].track, ss[j + 1].sector);
         } else {
-            b[0] = 0;
-            b[1] = SS_FIRST_DATA + 2 * count - 1;
+            link_set_end(T, b, SS_FIRST_DATA + 2 * count - 1);
         }
         b[2] = j % 6;
         b[3] = reclen;
         int group = j / 6;
         for (int g = 0; g < 6 && group * 6 + g < nss; g++) {
-            b[4 + 2 * g] = ss[group * 6 + g].track;
-            b[5 + 2 * g] = ss[group * 6 + g].sector;
+            ts_set(T, b + 4 + 2 * g, ss[group * 6 + g].track, ss[group * 6 + g].sector);
         }
         for (int k = 0; k < count; k++) {
-            b[SS_FIRST_DATA + 2 * k] = rb->data[first + k].track;
-            b[SS_FIRST_DATA + 2 * k + 1] = rb->data[first + k].sector;
+            ts_set(T, b + SS_FIRST_DATA + 2 * k, rb->data[first + k].track, rb->data[first + k].sector);
         }
     }
     if (super) {
         unsigned char *b = block(sss.track, sss.sector);
         memset(b, 0, BLOCKSIZE);
-        b[0] = ss[0].track;
-        b[1] = ss[0].sector;
+        link_set(T, b, ss[0].track, ss[0].sector);
         b[2] = SSS_ID;
         for (int g = 0; g * 6 < nss; g++) {
-            b[3 + 2 * g] = ss[g * 6].track;
-            b[4 + 2 * g] = ss[g * 6].sector;
+            ts_set(T, b + 3 + 2 * g, ss[g * 6].track, ss[g * 6].sector);
         }
-        e[REL_SS_TRACK] = sss.track;
-        e[REL_SS_SECTOR] = sss.sector;
+        ts_set(T, e + REL_SS_TRACK, sss.track, sss.sector);
     } else {
-        e[REL_SS_TRACK] = ss[0].track;
-        e[REL_SS_SECTOR] = ss[0].sector;
+        ts_set(T, e + REL_SS_TRACK, ss[0].track, ss[0].sector);
     }
     set_blocks(e, rb->ndata + nss + (super ? 1 : 0));
     say(e, rb->number, "REL side sectors built anew from the data chain");
@@ -631,7 +625,7 @@ forensic_lost(void)
         for (int s = 0; s < num_sectors(T, t); s++) {
             int b = linear_sector(T, t, s);
             if (lost[b]) {
-                int nbk = blk(I[b * BLOCKSIZE], I[b * BLOCKSIZE + 1]);
+                int nbk = next_blk(I + b * BLOCKSIZE);
                 if (nbk >= 0 && lost[nbk]) {
                     pointed[nbk] = 1;
                 }
@@ -656,10 +650,9 @@ forensic_lost(void)
                     owner[cb] = -2;
                     count++;
                     unsigned char *d = I + cb * BLOCKSIZE;
-                    int nbk = blk(d[0], d[1]);
-                    if (d[0] != 0 && (nbk < 0 || !lost[nbk] || owner[nbk] != 0)) {
-                        d[0] = 0;
-                        d[1] = 0xff;
+                    int nbk = next_blk(d);
+                    if (!link_is_end(T, d) && (nbk < 0 || !lost[nbk] || owner[nbk] != 0)) {
+                        link_set_end(T, d, 0xff);
                         break;
                     }
                     cb = nbk;
@@ -675,7 +668,7 @@ forensic_lost(void)
                     }
                 } while (name_exists(name));
                 if (add_entry(name, FILETYPEDEL, ct, cs, count, 0)) {
-                    printf("  %d lost block%s from %d/%d kept as DEL \"lost.%d\"\n", count, count == 1 ? "" : "s", ct, cs, n - 1);
+                    printf("  %d lost block%s from %s kept as DEL \"lost.%d\"\n", count, count == 1 ? "" : "s", ts_name(T, ct, cs), n - 1);
                     changes++;
                 }
             }
@@ -716,24 +709,26 @@ repair_structure(image_type type, unsigned char *image)
     int dt = dirtrack(type);
     int ds = first_dir_sector(type);
     char *seen = calloc(nb, 1);
-    while (dt != 0) {
+    while (dt != no_track(type)) {
         int b = linear_sector(type, dt, ds);
         seen[b] = 1;
         owner[b] = -1;
         unsigned char *d = image + b * BLOCKSIZE;
-        if (d[0] == 0) {
+        if (link_is_end(type, d)) {
             break;
         }
-        int nbk = blk(d[0], d[1]);
+        int nt, ns;
+        link_get(type, d, &nt, &ns);
+        int nbk = next_blk(d);
         if (nbk < 0 || seen[nbk]) {
-            printf("  directory: %s at %d/%d, it ends at %d/%d\n", nbk < 0 ? "bad link" : "loop", d[0], d[1], dt, ds);
-            d[0] = 0;
-            d[1] = 0xff;
+            printf("  directory: %s at %d/%d, it ends at %s\n", nbk < 0 ? "bad link" : "loop",
+                   d[TRACKLINKOFFSET], d[SECTORLINKOFFSET], ts_name(type, dt, ds));
+            link_set_end(type, d, 0xff);
             changes++;
             break;
         }
-        dt = d[0];
-        ds = d[1];
+        dt = nt;
+        ds = ns;
     }
     free(seen);
 
@@ -755,8 +750,10 @@ repair_structure(image_type type, unsigned char *image)
                 continue;
             }
             bool clean = false;
-            if (e[FILETRACKOFFSET] != 0) {
-                probe(e[FILETRACKOFFSET], e[FILESECTOROFFSET], true, &clean);
+            int et, es;
+            pair(e + FILETRACKOFFSET, &et, &es);
+            if (et != no_track(type)) {
+                probe(et, es, true, &clean);
                 if (clean && (ft & 7) == FILETYPEREL) {
                     clean = rel_check_index(type, image, e) == NULL;
                 }
@@ -792,8 +789,8 @@ repair_structure(image_type type, unsigned char *image)
                 continue;
             }
             number++;
-            int t = e[FILETRACKOFFSET];
-            int s = e[FILESECTOROFFSET];
+            int t, s;
+            pair(e + FILETRACKOFFSET, &t, &s);
             if ((ft & 7) == FILETYPECBM && type == IMAGE_D81 && (ft & 0x80)) {
                 int count = e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8);
                 for (int c = 0; c < count; c++) {
@@ -809,7 +806,7 @@ repair_structure(image_type type, unsigned char *image)
                 }
                 continue;
             }
-            if (t == 0 || is_transwarp_file(image, (int)(e - image))) {
+            if (t == no_track(type) || is_transwarp_file(image, (int)(e - image))) {
                 continue;
             }
             int first = blk(t, s);
@@ -829,8 +826,7 @@ repair_structure(image_type type, unsigned char *image)
             if (first < 0) {
                 say(e, number, "first block impossible: kept as DEL on the header");
                 e[FILETYPEOFFSET] = 0x80 | FILETYPEDEL;
-                e[FILETRACKOFFSET] = dirtrack(type);
-                e[FILESECTOROFFSET] = header_sector(type);
+                ts_set(type, e + FILETRACKOFFSET, dirtrack(type), header_sector(type));
                 set_blocks(e, 0);
                 continue;
             }

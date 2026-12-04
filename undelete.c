@@ -85,8 +85,8 @@ undelete_file(image_type type, unsigned char* image, int dt, int ds, int offset,
     int last_sector;
     char marker = 0;
     int dirblock = linear_sector(type, dt, ds) * BLOCKSIZE;
-    int track = image[dirblock + offset + FILETRACKOFFSET];
-    int sector = image[dirblock + offset + FILESECTOROFFSET];
+    int track, sector;
+    ts_get(type, image + dirblock + offset + FILETRACKOFFSET, &track, &sector);
     int error = validate_sector_chain(type, image, atab, track, sector, &last_track, &last_sector);
     if(error == VALID || ((level == RESTORE_DIR_ONLY || level >= RESTORE_INVALID_FILES) && error != FIRST_BROKEN)) {
         unsigned char name[17];
@@ -94,7 +94,7 @@ undelete_file(image_type type, unsigned char* image, int dt, int ds, int offset,
             if(level != RESTORE_DIR_ONLY) {
                 /* terminate chain */
                 int block_offset = linear_sector(type, last_track, last_sector) * BLOCKSIZE;
-                image[block_offset + TRACKLINKOFFSET] = 0;
+                link_set_end(type, image + block_offset, image[block_offset + SECTORLINKOFFSET]);
                 marker = '<';
             }
         }
@@ -198,12 +198,11 @@ undelete(image_type type, unsigned char* image, char* atab, int level)
                 }
                 /* link found dir sector */
                 int block_offset = linear_sector(type, final_dt, final_ds) * BLOCKSIZE;
-                image[block_offset + TRACKLINKOFFSET] = dt;
-                image[block_offset + SECTORLINKOFFSET] = ds;
+                link_set(type, image + block_offset, dt, ds);
                 /* terminate found dir sector */
                 int db = linear_sector(type, dt, ds);
                 block_offset = db * BLOCKSIZE;
-                image[block_offset + TRACKLINKOFFSET] = 0;
+                link_set_end(type, image + block_offset, image[block_offset + SECTORLINKOFFSET]);
                 final_dt = dt;
                 final_ds = ds;
                 mark_sector(type, image, dt, ds, 0); /* needs to be updated in BAM, so that dir allocation works correctly later */
@@ -235,8 +234,7 @@ add_wild_to_dir(image_type type, unsigned char* image, char* atab, imagefile fil
                 atab[db] = ALLOCATED; /* make sure that potentially new dir block is marked as used */
                 int offset = db * BLOCKSIZE + dir_offset;
                 image[offset + FILETYPEOFFSET] = 0x82; /* closed PRG */
-                image[offset + FILETRACKOFFSET] = t;
-                image[offset + FILESECTOROFFSET] = s;
+                ts_set(type, image + offset + FILETRACKOFFSET, t, s);
                 image[offset + FILENAMEOFFSET] = 0xa0; /* no proposed filename */
                 int address = image[b * BLOCKSIZE + 2] + 256 * image[b * BLOCKSIZE + 3];
                 generate_unique_filename(type, image, name, t, s, address, marker);
@@ -266,8 +264,8 @@ undelete_wild(image_type type, unsigned char* image, char* atab, int level, imag
                 if(error == CHAINED || error == CHAINED_TRUNCATED) {
                     mark_sector_chain(type, image, atab, t, s, last_track, last_sector, ALLOCATED);
                     atab[b] = (error == CHAINED) ? FILESTART : CHAINED_TRUNCATED;
-                    int chained_track = image[last_block * BLOCKSIZE + TRACKLINKOFFSET];
-                    int chained_sector = image[last_block * BLOCKSIZE + SECTORLINKOFFSET];
+                    int chained_track, chained_sector;
+                    link_get(type, image + last_block * BLOCKSIZE, &chained_track, &chained_sector);
                     int chained_block = linear_sector(type, chained_track, chained_sector);
                     atab[chained_block] = ALLOCATED; /* overwrite FILESTART */
                 } else if(error == VALID) {
@@ -275,8 +273,8 @@ undelete_wild(image_type type, unsigned char* image, char* atab, int level, imag
                         if(level == RESTORE_INVALID_SINGLES) {
                             /* single block files should have all 0 after file end */
                             bool valid = false;
-                            int last_byte = image[last_block * BLOCKSIZE + SECTORLINKOFFSET];
-                            if(image[last_block * BLOCKSIZE + TRACKLINKOFFSET] == 0 && last_byte >= 2) {
+                            int last_byte = link_last(type, image + last_block * BLOCKSIZE);
+                            if(link_is_end(type, image + last_block * BLOCKSIZE) && last_byte >= 2) {
                                 valid = true;
                                 for(int i = last_byte + 1; i <= 255; i++) {
                                     if(image[last_block * BLOCKSIZE + i] != 0) {
@@ -298,7 +296,7 @@ undelete_wild(image_type type, unsigned char* image, char* atab, int level, imag
                     } else {
                         mark_sector_chain(type, image, atab, t, s, last_track, last_sector, ALLOCATED);
                         atab[b] = FILESTART;
-                        image[last_block * BLOCKSIZE + TRACKLINKOFFSET] = 0;
+                        link_set_end(type, image + last_block * BLOCKSIZE, image[last_block * BLOCKSIZE + SECTORLINKOFFSET]);
                         num_undeleted++;
                     }
                 } else {
@@ -333,15 +331,14 @@ undelete_fix_wild(image_type type, unsigned char* image, char* atab, imagefile f
                 if(error == CHAINED || error == CHAINED_TRUNCATED) {
                     mark_sector_chain(type, image, atab, t, s, last_track, last_sector, ALLOCATED);
                     atab[b] = (error == CHAINED) ? FILESTART : FILESTART_TRUNCATED;
-                    int chained_track = image[last_block * BLOCKSIZE + TRACKLINKOFFSET];
-                    int chained_sector = image[last_block * BLOCKSIZE + SECTORLINKOFFSET];
+                    int chained_track, chained_sector;
+                    link_get(type, image + last_block * BLOCKSIZE, &chained_track, &chained_sector);
                     int chained_block = linear_sector(type, chained_track, chained_sector);
                     atab[chained_block] = ALLOCATED; /* overwrite FILESTART */
                 } else if(t != last_track || s != last_sector) {
                     mark_sector_chain(type, image, atab, t, s, last_track, last_sector, ALLOCATED);
                     atab[b] = FILESTART_TRUNCATED;
-                    image[last_block * BLOCKSIZE + TRACKLINKOFFSET] = 0;
-                    image[last_block * BLOCKSIZE + SECTORLINKOFFSET] = 255;
+                    link_set_end(type, image + last_block * BLOCKSIZE, 255);
                     num_undeleted++;
                 } else {
                     if(error != FIRST_BROKEN) {

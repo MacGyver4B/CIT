@@ -407,14 +407,18 @@ tool_sums_files(int count, char **paths)
 
 /* prints a list of blocks, 12 per line */
 static void
-print_blocks(const char *label, const ts_block *b, int n)
+print_blocks(image_type type, const char *label, const ts_block *b, int n)
 {
     printf("  %-6s", label);
     for (int i = 0; i < n; i++) {
         if (i > 0 && i % 12 == 0) {
             printf("\n  %-6s", "");
         }
-        printf(" %3d/%-3d", b[i].track, b[i].sector);
+        char ts[16];
+        snprintf(ts, sizeof ts, "%s", ts_name(type, b[i].track, b[i].sector));
+        char *slash = strchr(ts, '/');
+        *slash = 0;
+        printf(" %3s/%-3s", ts, slash + 1);
     }
     printf("  (%d)\n", n);
 }
@@ -448,15 +452,15 @@ tool_layout(image_type type, const unsigned char *image, const char *pattern)
         }
         printf("%3d ", number);
         print_name(e + FILENAMEOFFSET);
-        printf(" %s, %d blocks shown, entry in %d/%d\n", type_name(e[FILETYPEOFFSET]),
-               e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8), dt, ds);
+        printf(" %s, %d blocks shown, entry in %s\n", type_name(e[FILETYPEOFFSET]),
+               e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8), ts_name(type, dt, ds));
         if (is_transwarp_file(image, linear_sector(type, dt, ds) * BLOCKSIZE + offset)) {
             printf("  Transwarp file: the entry points to the loader, data from track %d on\n",
                    e[TRANSWARPTRACKOFFSET]);
         }
-        int t = e[FILETRACKOFFSET];
-        int s = e[FILESECTOROFFSET];
-        if (t == 0) {
+        int t, s;
+        ts_get(type, e + FILETRACKOFFSET, &t, &s);
+        if (t == no_track(type)) {
             printf("  no blocks\n");
             continue;
         }
@@ -464,7 +468,7 @@ tool_layout(image_type type, const unsigned char *image, const char *pattern)
         int n = 0;
         const char *problem = NULL;
         memset(seen, 0, image_num_blocks(type));
-        while (t != 0) {
+        while (t != no_track(type)) {
             int b = linear_sector(type, t, s);
             if (b < 0) {
                 problem = "invalid track/sector";
@@ -478,15 +482,14 @@ tool_layout(image_type type, const unsigned char *image, const char *pattern)
             chain[n].track = t;
             chain[n].sector = s;
             n++;
-            t = image[b * BLOCKSIZE];
-            s = image[b * BLOCKSIZE + 1];
+            link_get(type, image + b * BLOCKSIZE, &t, &s);
         }
-        print_blocks("data", chain, n);
+        print_blocks(type, "data", chain, n);
         if (problem != NULL) {
-            printf("  chain broken after %d blocks: %s (%d/%d)\n", n, problem, t, s);
+            printf("  chain broken after %d blocks: %s (%s)\n", n, problem, ts_name(type, t, s));
         } else if (n > 0) {
             const unsigned char *last = image + linear_sector(type, chain[n - 1].track, chain[n - 1].sector) * BLOCKSIZE;
-            printf("  last block holds %d bytes\n", last[1] - 1);
+            printf("  last block holds %d bytes\n", link_last(type, last) - 1);
         }
         if ((e[FILETYPEOFFSET] & 7) == FILETYPEREL) {
             ts_block index[REL_MAX_INDEX_BLOCKS];
@@ -496,10 +499,10 @@ tool_layout(image_type type, const unsigned char *image, const char *pattern)
             } else {
                 int first = 0;
                 if (ni > 0 && image[linear_sector(type, index[0].track, index[0].sector) * BLOCKSIZE + 2] == 0xfe) {
-                    printf("  super side sector %d/%d\n", index[0].track, index[0].sector);
+                    printf("  super side sector %s\n", ts_name(type, index[0].track, index[0].sector));
                     first = 1;
                 }
-                print_blocks("side", index + first, ni - first);
+                print_blocks(type, "side", index + first, ni - first);
                 const char *r = rel_check_index(type, image, e);
                 printf("  record length %d, index %s\n", e[0x17], r ? r : "matches the data blocks");
             }
@@ -541,9 +544,10 @@ parse_block(image_type type, const char *s, int *track, int *sector)
         return NULL;
     }
     s = parse_number(s + 1, sector);
-    if (s == NULL || linear_sector(type, *track, *sector) < 0) {
+    if (s == NULL || user_block(type, *track, *sector) < 0) {
         return NULL;
     }
+    *sector = sector_index(type, *track, *sector);
     return s;
 }
 
@@ -558,7 +562,7 @@ tool_block(image_type type, const unsigned char *image, const char *arg)
         return false;
     }
     const unsigned char *b = image + linear_sector(type, t, s) * BLOCKSIZE;
-    printf("block %d/%d (offset $%06x in the image)\n", t, s, linear_sector(type, t, s) * BLOCKSIZE);
+    printf("block %s (offset $%06x in the image)\n", ts_name(type, t, s), linear_sector(type, t, s) * BLOCKSIZE);
     for (int row = 0; row < BLOCKSIZE; row += 16) {
         printf("%02x:", row);
         for (int k = 0; k < 16; k++) {
@@ -608,7 +612,7 @@ get_chain(image_type type, const unsigned char *image, int t, int s, ts_block *c
 {
     int n = 0;
     memset(seen, 0, image_num_blocks(type));
-    while (t != 0) {
+    while (t != no_track(type)) {
         int b = linear_sector(type, t, s);
         if (b < 0 || seen[b] || n >= max) {
             return -1;
@@ -617,8 +621,7 @@ get_chain(image_type type, const unsigned char *image, int t, int s, ts_block *c
         chain[n].track = t;
         chain[n].sector = s;
         n++;
-        t = image[b * BLOCKSIZE];
-        s = image[b * BLOCKSIZE + 1];
+        link_get(type, image + b * BLOCKSIZE, &t, &s);
     }
     return n;
 }
@@ -634,7 +637,7 @@ used_bytes(image_type type, const unsigned char *image, int *count, char *seen, 
     }
     for (unsigned int t = fmt(type)->track0 ? 0 : 1; t <= image_num_tracks(type); t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
-            if (t == 0 || !is_sector_free(type, image, t, s, 0, 0) || is_system_block(type, t, s)) {
+            if ((t == 0 && fmt(type)->track0) || !is_sector_free(type, image, t, s, 0, 0) || is_system_block(type, t, s)) {
                 count[linear_sector(type, t, s)] = BLOCKSIZE;
             }
         }
@@ -649,13 +652,15 @@ used_bytes(image_type type, const unsigned char *image, int *count, char *seen, 
     int offset = 0;
     do {
         const unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
-        if (e[FILETYPEOFFSET] == 0 || e[FILETRACKOFFSET] == 0) {
+        int et, es;
+        ts_get(type, e + FILETRACKOFFSET, &et, &es);
+        if (e[FILETYPEOFFSET] == 0 || et == no_track(type)) {
             continue;
         }
-        int n = get_chain(type, image, e[FILETRACKOFFSET], e[FILESECTOROFFSET], chain, nb, seen);
+        int n = get_chain(type, image, et, es, chain, nb, seen);
         if (n > 0) {
             int last = linear_sector(type, chain[n - 1].track, chain[n - 1].sector);
-            count[last] = image[last * BLOCKSIZE + 1] + 1; /* bytes 0 .. end marker */
+            count[last] = link_last(type, image + last * BLOCKSIZE) + 1; /* bytes 0 .. end marker */
         }
     } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap));
     free(blockmap);
@@ -757,8 +762,8 @@ tool_diff(image_type type, const unsigned char *image, const char *other_path)
                 if (k < l1 || k < l2) {
                     ENTRY_HEAD();
                     if (k < l1 && k < l2) {
-                        printf("  layout differs from block %d on: %d/%d here, %d/%d there\n",
-                               k + 1, c1[k].track, c1[k].sector, c2[k].track, c2[k].sector);
+                        printf("  layout differs from block %d on: %s here, %s there\n",
+                               k + 1, ts_name(type, c1[k].track, c1[k].sector), ts_name(otype, c2[k].track, c2[k].sector));
                     } else {
                         printf("  chains of %d and %d blocks\n", l1, l2);
                     }
@@ -1006,11 +1011,11 @@ tool_repair(image_type type, unsigned char *image)
     int offset = 0;
     do {
         unsigned char *e = image + linear_sector(type, dt, ds) * BLOCKSIZE + offset;
-        int et = e[FILETRACKOFFSET];
-        int es = e[FILESECTOROFFSET];
+        int et, es;
+        ts_get(type, e + FILETRACKOFFSET, &et, &es);
         bool closed = e[FILETYPEOFFSET] & 0x80;
-        bool into_system = et != 0 && (et == dirtrack(type) || is_system_block(type, et, es));
-        if (closed && dos27(type) && (et == 0 || ((e[FILETYPEOFFSET] & 7) == FILETYPEDEL && into_system))) {
+        bool into_system = et != no_track(type) && (et == dirtrack(type) || is_system_block(type, et, es));
+        if (closed && dos27(type) && (et == no_track(type) || ((e[FILETYPEOFFSET] & 7) == FILETYPEDEL && into_system))) {
             /* the free block nearest to the directory track, as the DOS
                takes the first block of a file */
             int nt = 0;
@@ -1035,18 +1040,16 @@ tool_repair(image_type type, unsigned char *image)
             } else {
                 unsigned char *blk = image + linear_sector(type, nt, ns) * BLOCKSIZE;
                 memset(blk, 0, BLOCKSIZE);
-                blk[1] = 2;                     /* one data byte, as -L writes it */
+                link_set_end(type, blk, 2);     /* one data byte, as -L writes it */
                 mark_sector(type, image, nt, ns, 0);
-                e[FILETRACKOFFSET] = (unsigned char)nt;
-                e[FILESECTOROFFSET] = (unsigned char)ns;
+                ts_set(type, e + FILETRACKOFFSET, nt, ns);
                 if ((e[FILEBLOCKSLOOFFSET] | (e[FILEBLOCKSHIOFFSET] << 8)) == 0) {
                     e[FILEBLOCKSLOOFFSET] = 1;
                 }
                 own_blocks++;
             }
-        } else if (closed && et == 0) {
-            e[FILETRACKOFFSET] = (unsigned char)dirtrack(type);
-            e[FILESECTOROFFSET] = (unsigned char)header_sector(type);
+        } else if (closed && et == no_track(type)) {
+            ts_set(type, e + FILETRACKOFFSET, dirtrack(type), header_sector(type));
             pointers++;
         }
     } while (next_dir_entry(type, image, &dt, &ds, &offset, blockmap));
@@ -1262,20 +1265,19 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
     int dt = dirtrack(type);
     int ds = first_dir_sector(type);
     memset(seen, 0, nb);
-    while (dt != 0) {
+    while (dt != no_track(type)) {
         int b = linear_sector(type, dt, ds);
         if (b < 0) {
-            np = add_finding(problems, np, "directory chain points to the invalid block %d/%d", dt, ds);
+            np = add_finding(problems, np, "directory chain points to the invalid block %s", ts_name(type, dt, ds));
             break;
         }
         if (seen[b]) {
-            np = add_finding(problems, np, "directory chain runs in a loop at %d/%d", dt, ds);
+            np = add_finding(problems, np, "directory chain runs in a loop at %s", ts_name(type, dt, ds));
             break;
         }
         seen[b] = 1;
         owner[b] = -1;
-        dt = image[b * BLOCKSIZE];
-        ds = image[b * BLOCKSIZE + 1];
+        link_get(type, image + b * BLOCKSIZE, &dt, &ds);
     }
 
     /* the entries */
@@ -1299,8 +1301,8 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
         char name[3 * FILENAMEMAXSIZE + 1];
         petscii2ascii((unsigned char *)e + FILENAMEOFFSET, name, FILENAMEMAXSIZE, false);
         int ft = e[FILETYPEOFFSET];
-        int t = e[FILETRACKOFFSET];
-        int s = e[FILESECTOROFFSET];
+        int t, s;
+        ts_get(type, e + FILETRACKOFFSET, &t, &s);
         if ((ft & 7) == FILETYPECBM && type == IMAGE_D81 && (ft & 0x80)) {
             /* a 1581 partition: a range of blocks without a chain, as
                allocpart of the 1581 DOS takes it; its contents are not
@@ -1338,7 +1340,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             nn = add_finding(notes, nn, "entry %d \"%s\": Transwarp file (points to the loader)", number, name);
             continue;
         }
-        if (t == 0) {
+        if (t == no_track(type)) {
             /* no blocks: directory art. A closed entry must not point to
                0/0: the VALIDATE of the drive follows the chain of every
                closed entry, whatever its type, and stops at track 0 with
@@ -1387,14 +1389,14 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             int ct = t;
             int cs = s;
             memset(seen, 0, nb);
-            while (ct != 0) {
+            while (ct != no_track(type)) {
                 int b = linear_sector(type, ct, cs);
                 if (b < 0) {
-                    np = add_finding(problems, np, "entry %d \"%s\": chain broken after %d blocks, invalid block %d/%d", number, name, k, ct, cs);
+                    np = add_finding(problems, np, "entry %d \"%s\": chain broken after %d blocks, invalid block %s", number, name, k, ts_name(type, ct, cs));
                     break;
                 }
                 if (seen[b]) {
-                    np = add_finding(problems, np, "entry %d \"%s\": chain runs in a loop after %d blocks at %d/%d", number, name, k, ct, cs);
+                    np = add_finding(problems, np, "entry %d \"%s\": chain runs in a loop after %d blocks at %s", number, name, k, ts_name(type, ct, cs));
                     break;
                 }
                 seen[b] = 1;
@@ -1402,8 +1404,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
                     owner[b] = number;
                 }
                 k++;
-                ct = image[b * BLOCKSIZE];
-                cs = image[b * BLOCKSIZE + 1];
+                link_get(type, image + b * BLOCKSIZE, &ct, &cs);
             }
             continue;
         }
@@ -1411,9 +1412,9 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             int b = linear_sector(type, chain[k].track, chain[k].sector);
             if (owner[b] != 0) {
                 if (owner[b] < 0) {
-                    np = add_finding(problems, np, "entry %d \"%s\": block %d (%d/%d) is a directory, header or BAM block", number, name, k + 1, chain[k].track, chain[k].sector);
+                    np = add_finding(problems, np, "entry %d \"%s\": block %d (%s) is a directory, header or BAM block", number, name, k + 1, ts_name(type, chain[k].track, chain[k].sector));
                 } else {
-                    np = add_finding(problems, np, "entry %d \"%s\": block %d (%d/%d) also belongs to entry %d", number, name, k + 1, chain[k].track, chain[k].sector, owner[b]);
+                    np = add_finding(problems, np, "entry %d \"%s\": block %d (%s) also belongs to entry %d", number, name, k + 1, ts_name(type, chain[k].track, chain[k].sector), owner[b]);
                 }
                 break;
             }
@@ -1455,9 +1456,9 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             bits_free += free_bam ? 1 : 0;
             if (free_bam && owner[b] != 0) {
                 if (run++ == 0) {
-                    snprintf(run_first, sizeof run_first, "%u/%d", t, s);
+                    snprintf(run_first, sizeof run_first, "%s", ts_name(type, t, s));
                 }
-                snprintf(run_last, sizeof run_last, "%u/%d", t, s);
+                snprintf(run_last, sizeof run_last, "%s", ts_name(type, t, s));
             } else if (run) {
                 nr = (run == 1)
                      ? add_finding(repairable, nr, "block %s is in use but free in the BAM (data could be overwritten)", run_first)
@@ -1466,7 +1467,7 @@ check_core(image_type type, const unsigned char *image, int *owner_out)
             }
             if (!free_bam && owner[b] == 0 && !(fmt(type)->second_bam_track && (int)t == fmt(type)->second_bam_track)) {
                 if (lost++ == 0) {
-                    snprintf(lost_first, sizeof lost_first, "%u/%d", t, s);
+                    snprintf(lost_first, sizeof lost_first, "%s", ts_name(type, t, s));
                 }
             }
         }
@@ -1578,7 +1579,7 @@ tool_json(image_type type, const unsigned char *image)
                types[f[i].filetype & 7], (f[i].filetype & 0x80) ? "true" : "false",
                (f[i].filetype & 0x40) ? "true" : "false", f[i].shown_blocks, f[i].partition ? "partition" : kinds[f[i].kind]);
         if (f[i].partition) {
-            printf(", \"start\": \"%d/%d\"", f[i].start_track, f[i].start_sector);
+            printf(", \"start\": \"%s\"", ts_name(type, f[i].start_track, f[i].start_sector));
         }
         if (f[i].kind == ENTRY_LINK) {
             printf(", \"link\": %d", f[i].link + 1);
@@ -1603,7 +1604,7 @@ tool_json(image_type type, const unsigned char *image)
             int len = get_chain(type, image, f[i].start_track, f[i].start_sector, chain, nb, seen);
             printf(", \"blocks\": [");
             for (int k = 0; k < len; k++) {
-                printf("%s\"%d/%d\"", k ? ", " : "", chain[k].track, chain[k].sector);
+                printf("%s\"%s\"", k ? ", " : "", ts_name(type, chain[k].track, chain[k].sector));
             }
             printf("]");
         }

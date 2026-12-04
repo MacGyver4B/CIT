@@ -296,12 +296,11 @@ wipe_file(image_type type, unsigned char* image, imagefile* file)
         return;
     }
 
-    unsigned int track = image[b + FILETRACKOFFSET];
-    unsigned int sector = image[b + FILESECTOROFFSET];
-
-    if (sector >= 0x80) {
-        return; /* loop file */
+    if (!fmt(type)->heads && image[b + FILESECTOROFFSET] >= 0x80) {
+        return; /* loop file (cc1541) */
     }
+    int track, sector;
+    ts_get(type, image + b + FILETRACKOFFSET, &track, &sector);
 
     if ((image[b + FILETYPEOFFSET] & 7) == FILETYPEREL) {
         /* a REL file: its index (side sectors) goes with it */
@@ -316,10 +315,14 @@ wipe_file(image_type type, unsigned char* image, imagefile* file)
         image[b + 0x17] = 0;
     }
 
-    while (track != 0) {
-        int block_offset = linear_sector(type, track, sector) * BLOCKSIZE;
-        int next_track = image[block_offset + TRACKLINKOFFSET];
-        int next_sector = image[block_offset + SECTORLINKOFFSET];
+    while (track != no_track(type)) {
+        int lb = linear_sector(type, track, sector);
+        if (lb < 0) {
+            break;
+        }
+        int block_offset = lb * BLOCKSIZE;
+        int next_track, next_sector;
+        link_get(type, image + block_offset, &next_track, &next_sector);
         memset(image + block_offset, 0, BLOCKSIZE); /* this also fixes any cyclic t/s chain */
         mark_sector(type, image, track, sector, 1 /* free */);
         track = next_track;
@@ -441,8 +444,8 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
             int filetype = image[b + FILETYPEOFFSET] & 0xf;
             switch (filetype) {
             case FILETYPEPRG: {
-                int track = image[b + FILETRACKOFFSET];
-                int sector = image[b + FILESECTOROFFSET];
+                int track, sector;
+                ts_get(type, image + b + FILETRACKOFFSET, &track, &sector);
                 int numsectors = image[b + FILEBLOCKSLOOFFSET] + 256 * image[b + FILEBLOCKSHIOFFSET];
                 const unsigned char *filename = image + b + FILENAMEOFFSET;
                 b = linear_sector(type, track, sector);
@@ -481,9 +484,9 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
                             break; /* TODO: print info about illegal t/s */
                         }
                         int offset = b * BLOCKSIZE;
-                        int next_track = image[offset + 0];
-                        int next_sector = image[offset + 1];
-                        if ((track == 0) || (next_track == 0)) {
+                        int next_track, next_sector;
+                        link_get(type, image + offset, &next_track, &next_sector);
+                        if ((track == no_track(type)) || (next_track == no_track(type))) {
                             break;
                         }
                         if ((track == next_track) && (next_sector > sector)) {
@@ -560,19 +563,20 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
         fileblocks[sector] = true;
 
         int j = 0;
-        while (track != 0) {
+        while (track != no_track(type)) {
             if (j == 0) {
                 printf("\n          ");
             }
-            printf("%02d/%02d", track, sector);
+            printf("%02d/%02d", track, sector_code(type, track, sector));
             int b = linear_sector(type, track, sector);
             if(b < 0) {
                 break; /* TODO: print info about illegal t/s link? */
             }
             int offset = b * BLOCKSIZE;
-            int next_track = image[offset + 0];
-            int next_sector = image[offset + 1];
-            if ((track != next_track) && (next_track != 0)) {
+            int next_track, next_sector;
+            link_get(type, image + offset, &next_track, &next_sector);
+            bool more = next_track != no_track(type);
+            if ((track != next_track) && more) {
                 /* track change */
                 if (next_sector != 0) {
                     /* interleave violation */
@@ -580,7 +584,7 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
                 } else {
                     printf(" -");
                 }
-            } else if ((next_sector < sector) && (next_track != 0)) {
+            } else if ((next_sector < sector) && more) {
                 /* sector wrap */
                 int expected_next_sector = ((sector + abs(files[i].sectorInterleave)) % num_sectors(type, track));
                 bool on_nonempty_firsttrack = (expected_next_sector < next_sector) && firsttrack && (firstsector != 0);
@@ -597,7 +601,7 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
                 } else {
                     printf(" .");
                 }
-            } else if (((next_sector - sector) != abs(files[i].sectorInterleave)) && (next_track != 0)) {
+            } else if (((next_sector - sector) != abs(files[i].sectorInterleave)) && more) {
                 /* interleave violation */
                 printf(" !");
             } else {
@@ -610,7 +614,7 @@ print_file_allocation(image_type type, const unsigned char* image, imagefile* fi
             }
             track = next_track;
             sector = next_sector;
-            if (next_track != 0) {
+            if (more && sector < MAXSECTORS) {
                 fileblocks[sector] = true;
             }
 
@@ -642,8 +646,8 @@ assign_blocktags(image_type type, const unsigned char *image, int(*blocktags)[MA
         int dirblock = linear_sector(type, dt, ds) * BLOCKSIZE + offset;
         int filetype = image[dirblock + FILETYPEOFFSET] & 0xf;
         if (filetype != 0) {
-            int filetrack = image[dirblock + FILETRACKOFFSET];
-            int filesector = image[dirblock + FILESECTOROFFSET];
+            int filetrack, filesector;
+            ts_get(type, image + dirblock + FILETRACKOFFSET, &filetrack, &filesector);
 
             if (is_transwarp_file(image, dirblock)) {
                 int start_track;
@@ -668,14 +672,14 @@ assign_blocktags(image_type type, const unsigned char *image, int(*blocktags)[MA
                 }
             } else {
                 bool new_track = true;
-                while (filetrack != 0) {
+                while (filetrack != no_track(type)) {
                     int b = linear_sector(type, filetrack, filesector);
                     if(b < 0) {
                         break;
                     }
                     int block_offset = b * BLOCKSIZE;
-                    int next_track = image[block_offset + TRACKLINKOFFSET];
-                    int next_sector = image[block_offset + SECTORLINKOFFSET];
+                    int next_track, next_sector;
+                    link_get(type, image + block_offset, &next_track, &next_sector);
 
                     blocktags[filetrack][filesector] = c + (new_track ? 256 : 0);
                     new_track = (filetrack != next_track);
@@ -709,7 +713,7 @@ assign_blocktags(image_type type, const unsigned char *image, int(*blocktags)[MA
 static bool
 fileontrack(image_type type, const unsigned char *image, int track, int filetrack, int filesector)
 {
-    while (filetrack != 0) {
+    while (filetrack != no_track(type)) {
         if (filetrack == track) {
             return true;
         }
@@ -718,11 +722,7 @@ fileontrack(image_type type, const unsigned char *image, int track, int filetrac
         if(b < 0) {
             return false;
         }
-        int block_offset = b * BLOCKSIZE;
-        int next_track = image[block_offset + TRACKLINKOFFSET];
-        int next_sector = image[block_offset + SECTORLINKOFFSET];
-        filetrack = next_track;
-        filesector = next_sector;
+        link_get(type, image + b * BLOCKSIZE, &filetrack, &filesector);
     }
 
     return false;
@@ -745,8 +745,8 @@ print_track_usage(image_type type, const unsigned char *image, int(*blocktags)[M
         int dirblock = linear_sector(type, dt, ds) * BLOCKSIZE + offset;
         int filetype = image[dirblock + FILETYPEOFFSET] & 0xf;
         if (filetype != 0) {
-            int filetrack = image[dirblock + FILETRACKOFFSET];
-            int filesector = image[dirblock + FILESECTOROFFSET];
+            int filetrack, filesector;
+            ts_get(type, image + dirblock + FILETRACKOFFSET, &filetrack, &filesector);
             bool ontrack = (type == IMAGE_D71) ? fileontrack(type, image, track, (filetrack > side_tracks(type)) ? filetrack - side_tracks(type) : filetrack + side_tracks(type), filesector) : false;
 
             if (is_transwarp_file(image, dirblock)) {
@@ -1123,14 +1123,12 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                 file->sector = 0;
             }
             int entryOffset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
-            image[entryOffset + FILETRACKOFFSET] = file->track;
-            image[entryOffset + FILESECTOROFFSET] = file->sector;
+            ts_set(type, image + entryOffset + FILETRACKOFFSET, file->track, file->sector);
             image[entryOffset + FILEBLOCKSLOOFFSET] = file->nrSectorsShown & 255;
             image[entryOffset + FILEBLOCKSHIOFFSET] = file->nrSectorsShown >> 8;
             if (shadowdirtrack > 0) {
                 entryOffset = linear_sector(type, shadowdirtrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
-                image[entryOffset + FILETRACKOFFSET] = file->track;
-                image[entryOffset + FILESECTOROFFSET] = file->sector;
+                ts_set(type, image + entryOffset + FILETRACKOFFSET, file->track, file->sector);
                 image[entryOffset + FILEBLOCKSLOOFFSET] = file->nrSectors & 255;
                 image[entryOffset + FILEBLOCKSHIOFFSET] = file->nrSectors >> 8;
             }
@@ -1415,15 +1413,14 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                                 if (file->nrSectors > 0) {
                                     int deltrack = file->track;
                                     int delsector = file->sector;
-                                    while (deltrack != 0) {
+                                    while (deltrack != no_track(type)) {
                                         int b = linear_sector(type, deltrack, delsector);
                                         if(b < 0) {
                                             break;
                                         }
                                         int offset = b * BLOCKSIZE;
                                         mark_sector(type, image, deltrack, delsector, 1 /* free */);
-                                        deltrack = image[offset + 0];
-                                        delsector = image[offset + 1];
+                                        link_get(type, image + offset, &deltrack, &delsector);
                                         memset(image + offset, 0, BLOCKSIZE);
                                     }
                                 }
@@ -1461,8 +1458,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
                     lastSector = sector;
                     lastOffset = offset;
                 } else {
-                    image[lastOffset + 0] = track;
-                    image[lastOffset + 1] = sector;
+                    link_set(type, image + lastOffset, track, sector);
                 }
 
                 /* write sector */
@@ -1496,14 +1492,12 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
             } /* while bytes left */
 
             if (!(file->filetype & FILETYPETRANSWARPMASK)) {
-                image[lastOffset + 0] = 0x00;
-                image[lastOffset + 1] = bytes_to_write + 1;
+                link_set_end(type, image + lastOffset, bytes_to_write + 1);
             }
 
             /* update directory entry */
             int entryOffset = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
-            image[entryOffset + FILETRACKOFFSET] = file->track;
-            image[entryOffset + FILESECTOROFFSET] = file->sector;
+            ts_set(type, image + entryOffset + FILETRACKOFFSET, file->track, file->sector);
 
             if (file->filetype & FILETYPETRANSWARPMASK) {
                 image[entryOffset + FILETRACKOFFSET] = 0;
@@ -1569,8 +1563,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
 
             if (shadowdirtrack > 0) {
                 entryOffset = linear_sector(type, shadowdirtrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
-                image[entryOffset + FILETRACKOFFSET] = file->track;
-                image[entryOffset + FILESECTOROFFSET] = file->sector;
+                ts_set(type, image + entryOffset + FILETRACKOFFSET, file->track, file->sector);
 
                 image[entryOffset + FILEBLOCKSLOOFFSET] = file->nrSectors & 255;
                 image[entryOffset + FILEBLOCKSHIOFFSET] = file->nrSectors >> 8;
@@ -1663,14 +1656,12 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
             }
             if (found) {
                 /* read track/sector and nrSectors from disk image */
-                file->track = image[b + FILETRACKOFFSET];
-                file->sector = image[b + FILESECTOROFFSET];
+                ts_get(type, image + b + FILETRACKOFFSET, &file->track, &file->sector);
                 file->nrSectors = image[b + FILEBLOCKSLOOFFSET] + (image[b + FILEBLOCKSHIOFFSET] << 8);
 
                 /* update directory entry */
                 b = linear_sector(type, dirtrack(type), file->direntrysector) * BLOCKSIZE + file->direntryoffset;
-                image[b + FILETRACKOFFSET] = file->track;
-                image[b + FILESECTOROFFSET] = file->sector;
+                ts_set(type, image + b + FILETRACKOFFSET, file->track, file->sector);
 
                 if (file->nrSectorsShown == -1) {
                     file->nrSectorsShown = file->nrSectors;
@@ -1680,8 +1671,7 @@ write_files(image_type type, unsigned char *image, imagefile *files, int num_fil
 
                 if (shadowdirtrack > 0) {
                     b = linear_sector(type, shadowdirtrack, file->direntrysector) * BLOCKSIZE + file->direntryoffset;
-                    image[b + FILETRACKOFFSET] = file->track;
-                    image[b + FILESECTOROFFSET] = file->sector;
+                    ts_set(type, image + b + FILETRACKOFFSET, file->track, file->sector);
 
                     image[b + FILEBLOCKSLOOFFSET] = file->nrSectors & 255;
                     image[b + FILEBLOCKSHIOFFSET] = file->nrSectors >> 8;
