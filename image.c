@@ -25,6 +25,14 @@
 
 #include "cit.h"
 
+/* the core reads and writes the image in RAM */
+unsigned char *
+cbm_block(const cbm_img_t *image, unsigned int lba, bool write)
+{
+    (void)write;
+    return (unsigned char *)image + (size_t)lba * BLOCKSIZE;
+}
+
 /* the core reports an impossible block this way */
 void
 cbmimg_fatal(int what, int track, int sector)

@@ -85,9 +85,9 @@ hd_bam_blocks(image_type type)
 
 /* the BAM block for a track: follows the chain from the volume label */
 static unsigned char *
-bam_block(image_type type, const unsigned char *image, int track)
+bam_block(image_type type, const cbm_img_t *image, int track)
 {
-    const unsigned char *vol = image + linear_sector(type, 0, 1) * BLOCKSIZE;
+    const unsigned char *vol = cbm_block(image, linear_sector(type, 0, 1), false);
     int want = track / tracks_per_bam(type);
     int s = vol[VOL_BAM];
     int t = vol[VOL_BAM + 1];
@@ -96,15 +96,15 @@ bam_block(image_type type, const unsigned char *image, int track)
         if (b < 0) {
             /* broken chain: where a new disk has them */
             b = linear_sector(type, 0, 2 + 1 + want);
-            return (unsigned char *)image + b * BLOCKSIZE;
+            return cbm_block(image, b, true);
         }
-        const unsigned char *p = image + b * BLOCKSIZE;
+        const unsigned char *p = cbm_block(image, b, false);
         if (i == want || (track >= p[BAM_CYL] && track <= p[BAM_LCYL])) {
             return (unsigned char *)p;
         }
         if (p[BAM_NEXT] == 0xff || i > 64) {
             b = linear_sector(type, 0, 2 + 1 + want);
-            return (unsigned char *)image + b * BLOCKSIZE;
+            return cbm_block(image, b, true);
         }
         s = p[BAM_NEXT];
         t = p[BAM_NEXT + 1];
@@ -113,7 +113,7 @@ bam_block(image_type type, const unsigned char *image, int track)
 
 /* byte and mask of the BAM bit of a block (sector = index on the track) */
 static unsigned char *
-bam_bit(image_type type, const unsigned char *image, int track, int sector, unsigned char *mask, unsigned char **block)
+bam_bit(image_type type, const cbm_img_t *image, int track, int sector, unsigned char *mask, unsigned char **block)
 {
     unsigned char *b = bam_block(type, image, track);
     int per = per_surface(type, track);
@@ -146,7 +146,7 @@ update_lrc(unsigned char *b)
 }
 
 bool
-hd_is_free(image_type type, const unsigned char *image, int track, int sector)
+hd_is_free(image_type type, const cbm_img_t *image, int track, int sector)
 {
     unsigned char mask;
     unsigned char *block;
@@ -155,7 +155,7 @@ hd_is_free(image_type type, const unsigned char *image, int track, int sector)
 }
 
 void
-hd_set(image_type type, unsigned char *image, int track, int sector, bool free)
+hd_set(image_type type, const cbm_img_t *image, int track, int sector, bool free)
 {
     unsigned char mask;
     unsigned char *block;
@@ -172,7 +172,7 @@ hd_set(image_type type, unsigned char *image, int track, int sector, bool free)
 }
 
 int
-hd_track_free(image_type type, const unsigned char *image, int track)
+hd_track_free(image_type type, const cbm_img_t *image, int track)
 {
     int n = 0;
     for (int s = 0; s < num_sectors(type, track); s++) {
@@ -183,7 +183,7 @@ hd_track_free(image_type type, const unsigned char *image, int track)
 
 /* number of BAM blocks whose LRC does not match their bits */
 int
-hd_bad_lrc(image_type type, const unsigned char *image)
+hd_bad_lrc(image_type type, const cbm_img_t *image)
 {
     int tpb = tracks_per_bam(type);
     int bad = 0;
@@ -199,7 +199,7 @@ hd_bad_lrc(image_type type, const unsigned char *image)
 
 /* LRC of every BAM block anew (after the bits were changed directly) */
 void
-hd_fix_lrc(image_type type, unsigned char *image)
+hd_fix_lrc(image_type type, const cbm_img_t *image)
 {
     int tpb = tracks_per_bam(type);
     for (int i = 0; i < hd_bam_blocks(type); i++) {
@@ -217,12 +217,12 @@ hd_is_system_block(image_type type, int track, int sector)
 /* volume label, empty bad sector list and BAM, the first directory block
    (name and id are set by update_directory) */
 void
-hd_format(image_type type, unsigned char *image)
+hd_format(image_type type, const cbm_img_t *image)
 {
     int nb = hd_bam_blocks(type);
     int tpb = tracks_per_bam(type);
     int bytes = bam_bytes(type);
-    unsigned char *vol = image + linear_sector(type, 0, 1) * BLOCKSIZE;
+    unsigned char *vol = cbm_block(image, linear_sector(type, 0, 1), true);
     vol[0] = 0xff;
     vol[1] = 0xff;
     vol[2] = 1;
@@ -235,13 +235,13 @@ hd_format(image_type type, unsigned char *image)
     vol[VOL_BSL + 1] = 0;
     vol[VOL_HEADS] = heads(type);
 
-    unsigned char *bsl = image + linear_sector(type, 0, 2) * BLOCKSIZE;
+    unsigned char *bsl = cbm_block(image, linear_sector(type, 0, 2), true);
     memset(bsl, 0xff, BLOCKSIZE);
     bsl[2] = 0x40;
     bsl[5] = 0;
 
     for (int i = 0; i < nb; i++) {
-        unsigned char *b = image + linear_sector(type, 0, 3 + i) * BLOCKSIZE;
+        unsigned char *b = cbm_block(image, linear_sector(type, 0, 3 + i), true);
         memset(b, 0, BLOCKSIZE);
         b[0] = 0xff;
         b[1] = 0xff;
@@ -277,7 +277,7 @@ hd_format(image_type type, unsigned char *image)
     for (int i = 0; i < nb; i++) {
         hd_set(type, image, 0, 3 + i, false);
     }
-    unsigned char *dir = image + linear_sector(type, 0, first_dir_sector(type)) * BLOCKSIZE;
+    unsigned char *dir = cbm_block(image, linear_sector(type, 0, first_dir_sector(type)), true);
     link_set_end(type, dir, 0xff);
     hd_set(type, image, 0, first_dir_sector(type), false);
 }
@@ -292,7 +292,7 @@ hd_format(image_type type, unsigned char *image)
  *     the zones (BAM blocks) 1.. by first fit, then zone 0
  */
 static int
-first_free_from(image_type type, const unsigned char *image, int from_track, int to_track, int *track)
+first_free_from(image_type type, const cbm_img_t *image, int from_track, int to_track, int *track)
 {
     for (int t = from_track; t <= to_track; t++) {
         for (int s = 0; s < num_sectors(type, t); s++) {
@@ -307,7 +307,7 @@ first_free_from(image_type type, const unsigned char *image, int from_track, int
 
 /* on one surface from sector x (wrapping), -1 = full */
 static int
-surface_from(image_type type, const unsigned char *image, int track, int head, int x)
+surface_from(image_type type, const cbm_img_t *image, int track, int head, int x)
 {
     int per = per_surface(type, track);
     if (x >= per) {
@@ -327,7 +327,7 @@ surface_from(image_type type, const unsigned char *image, int track, int head, i
 }
 
 bool
-hd_first_block(image_type type, const unsigned char *image, int *track, int *sector)
+hd_first_block(image_type type, const cbm_img_t *image, int *track, int *sector)
 {
     int s = surface_from(type, image, 0, 0, 1);
     if (s >= 0) {
@@ -341,7 +341,7 @@ hd_first_block(image_type type, const unsigned char *image, int *track, int *sec
 }
 
 bool
-hd_next_block(image_type type, const unsigned char *image, int *track, int *sector)
+hd_next_block(image_type type, const cbm_img_t *image, int *track, int *sector)
 {
     int t = *track;
     if (t >= 0 && t <= (int)image_num_tracks(type)) {
@@ -364,7 +364,7 @@ hd_next_block(image_type type, const unsigned char *image, int *track, int *sect
 /* the next free block after sector on the same track and surface, -1 if
    that surface is full (for the planned layout) */
 int
-hd_next_on_track(image_type type, const unsigned char *image, int track, int sector)
+hd_next_on_track(image_type type, const cbm_img_t *image, int track, int sector)
 {
     int per = per_surface(type, track);
     int s = surface_from(type, image, track, sector / per, sector % per + 10);

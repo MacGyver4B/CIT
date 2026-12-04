@@ -717,7 +717,7 @@ bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *
 
 /* free blocks of a track according to the BAM counters (all heads) */
 int
-bam_track_free(image_type type, const unsigned char *image, int track)
+bam_track_free(image_type type, const cbm_img_t *image, int track)
 {
     int count, bitmap, bit;
     if (dos30(type)) {
@@ -727,12 +727,12 @@ bam_track_free(image_type type, const unsigned char *image, int track)
         return hd_track_free(type, image, track);
     }
     bam_entry(type, track, 0, &count, &bitmap, &bit);
-    return image[count];
+    return *cbm_byte(image, count, false);
 }
 
 /* sets the BAM bit of a block, leaves the free counts alone (see bam_recount) */
 void
-bam_bit_set(image_type type, unsigned char *image, int track, int sector, bool free)
+bam_bit_set(image_type type, const cbm_img_t *image, int track, int sector, bool free)
 {
     if (hddos(type)) {
         hd_set(type, image, track, sector, free);
@@ -741,16 +741,16 @@ bam_bit_set(image_type type, unsigned char *image, int track, int sector, bool f
     int count, bitmap, bit;
     bam_entry(type, track, sector, &count, &bitmap, &bit);
     if (free) {
-        image[bitmap + (bit >> 3)] |= 1 << (bit & 7);
+        *cbm_byte(image, bitmap + (bit >> 3), true) |= 1 << (bit & 7);
     } else {
-        image[bitmap + (bit >> 3)] &= ~(1 << (bit & 7));
+        *cbm_byte(image, bitmap + (bit >> 3), true) &= ~(1 << (bit & 7));
     }
 }
 
 /* the free counts of a track from its bits; true if one changed (HD-DOS
    has no counts) */
 bool
-bam_recount(image_type type, unsigned char *image, int track)
+bam_recount(image_type type, const cbm_img_t *image, int track)
 {
     if (hddos(type)) {
         return false;
@@ -759,12 +759,12 @@ bam_recount(image_type type, unsigned char *image, int track)
     int count, bitmap, bit;
     for (int s = 0; s < num_sectors(type, track); s++) {
         bam_entry(type, track, s, &count, &bitmap, &bit);
-        image[count] = 0;
+        *cbm_byte(image, count, true) = 0;
     }
     for (int s = 0; s < num_sectors(type, track); s++) {
         bam_entry(type, track, s, &count, &bitmap, &bit);
-        if ((image[bitmap + (bit >> 3)] >> (bit & 7)) & 1) {
-            image[count]++;
+        if ((*cbm_byte(image, bitmap + (bit >> 3), false) >> (bit & 7)) & 1) {
+            (*cbm_byte(image, count, true))++;
         }
     }
     return bam_track_free(type, image, track) != before;
@@ -772,7 +772,7 @@ bam_recount(image_type type, unsigned char *image, int track)
 
 /* Checks if a given sector is marked as free in the BAM and also not used by directory */
 int
-is_sector_free(image_type type, const unsigned char* image, int track, int sector, int numdirblocks, int dir_sector_interleave)
+is_sector_free(image_type type, const cbm_img_t *image, int track, int sector, int numdirblocks, int dir_sector_interleave)
 {
     const unsigned char* bitmap;
 
@@ -787,7 +787,7 @@ is_sector_free(image_type type, const unsigned char* image, int track, int secto
         free_in_bam = hd_is_free(type, image, track, sector);
     } else {
         bam_entry(type, track, sector, &count_offset, &bitmap_offset, &bitnr);
-        bitmap = image + bitmap_offset;
+        bitmap = cbm_byte(image, bitmap_offset, false);
         free_in_bam = (bitmap[bitnr >> 3] & (1 << (bitnr & 7))) != 0;
     }
 
@@ -822,7 +822,7 @@ is_sector_free(image_type type, const unsigned char* image, int track, int secto
 
 /* Marks given sector in BAM */
 void
-mark_sector(image_type type, unsigned char* image, int track, int sector, int free)
+mark_sector(image_type type, const cbm_img_t *image, int track, int sector, int free)
 {
     if (hddos(type)) {
         if (free != is_sector_free(type, image, track, sector, 0, 0)) {
@@ -833,8 +833,8 @@ mark_sector(image_type type, unsigned char* image, int track, int sector, int fr
     if (free != is_sector_free(type, image, track, sector, 0, 0)) {
         int count_offset, bitmap_offset, bitnr;
         bam_entry(type, track, sector, &count_offset, &bitmap_offset, &bitnr);
-        unsigned char* count = image + count_offset;
-        unsigned char* bitmap = image + bitmap_offset;
+        unsigned char* count = cbm_byte(image, count_offset, true);
+        unsigned char* bitmap = cbm_byte(image, bitmap_offset, true);
 
         /* update number of free sectors on track */
         if (free) {
@@ -872,14 +872,14 @@ get_id_offset(image_type type)
 
 /* Sets image offset to the next DIR entry, returns false when the DIR end was reached */
 bool
-next_dir_entry(image_type type, const unsigned char* image, int *track, int *sector, int *offset, char *blockmap)
+next_dir_entry(image_type type, const cbm_img_t *image, int *track, int *sector, int *offset, char *blockmap)
 {
     int b = linear_sector(type, *track, *sector); /* assuming here that the given t/s is valid */
     blockmap[b] = 1;
     if (*offset % BLOCKSIZE == 7 * DIRENTRYSIZE) {
         /* last entry in sector */
         int next_track, next_sector;
-        if (!link_get(type, image + b * BLOCKSIZE, &next_track, &next_sector)) {
+        if (!link_get(type, cbm_block(image, b, false), &next_track, &next_sector)) {
             /* this was the last DIR sector */
             return false;
         }

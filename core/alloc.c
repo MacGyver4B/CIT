@@ -45,7 +45,7 @@
  * lost block that only a validate frees again). cit writes the clean result.
  */
 int
-dos_free_blocks(image_type type, const unsigned char *image, int track)
+dos_free_blocks(image_type type, const cbm_img_t *image, int track)
 {
     if ((track == dirtrack(type) && !hddos(type)) || track == fmt(type)->second_bam_track) {
         return 0;
@@ -55,7 +55,7 @@ dos_free_blocks(image_type type, const unsigned char *image, int track)
 
 /* first free sector from start upwards, then from 0 (GETSEC) */
 int
-dos_getsec(image_type type, const unsigned char *image, int track, int start)
+dos_getsec(image_type type, const cbm_img_t *image, int track, int start)
 {
     for (int s = start; s < num_sectors(type, track); s++) {
         if (is_sector_free(type, image, track, s, 0, 0)) {
@@ -71,7 +71,7 @@ dos_getsec(image_type type, const unsigned char *image, int track, int start)
 }
 
 bool
-dos_first_block(image_type type, const unsigned char *image, int *track, int *sector)
+dos_first_block(image_type type, const cbm_img_t *image, int *track, int *sector)
 {
     if (dos30(type)) {
         return dos30_first_block(type, image, track, sector);
@@ -101,7 +101,7 @@ dos_first_block(image_type type, const unsigned char *image, int *track, int *se
 }
 
 bool
-dos_next_block(image_type type, const unsigned char *image, int *track, int *sector, int increment)
+dos_next_block(image_type type, const cbm_img_t *image, int *track, int *sector, int increment)
 {
     if (dos30(type)) {
         return dos30_next_block(type, image, track, sector, increment);

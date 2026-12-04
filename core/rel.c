@@ -91,7 +91,7 @@ sss_pair_set(image_type type, unsigned char *p, int track, int sector)
    everywhere in cit): super side sector first, then the side sectors in
    chain order. Returns their number, -1 if the index is broken. */
 int
-rel_index_blocks(image_type type, const unsigned char *image, const unsigned char *entry, ts_block *blocks, int max)
+rel_index_blocks(image_type type, const cbm_img_t *image, const unsigned char *entry, ts_block *blocks, int max)
 {
     int t, s;
     ts_get(type, entry + REL_SS_TRACK, &t, &s);
@@ -99,7 +99,7 @@ rel_index_blocks(image_type type, const unsigned char *image, const unsigned cha
     if (!valid_ts(type, t, s)) {
         return -1;
     }
-    const unsigned char *b = image + linear_sector(type, t, s) * BLOCKSIZE;
+    const unsigned char *b = cbm_block(image, linear_sector(type, t, s), false);
     if (b[2] == SSS_ID) {
         blocks[n].track = t;
         blocks[n].sector = s;
@@ -118,7 +118,7 @@ rel_index_blocks(image_type type, const unsigned char *image, const unsigned cha
         blocks[n].track = t;
         blocks[n].sector = s;
         n++;
-        b = image + linear_sector(type, t, s) * BLOCKSIZE;
+        b = cbm_block(image, linear_sector(type, t, s), false);
         link_get(type, b, &t, &s);
     }
     return n;
@@ -127,7 +127,7 @@ rel_index_blocks(image_type type, const unsigned char *image, const unsigned cha
 /* Does the index list exactly the data chain, with the record length of
    the directory entry? Returns NULL if so, else a short reason. */
 const char *
-rel_check_index(image_type type, const unsigned char *image, const unsigned char *entry)
+rel_check_index(image_type type, const cbm_img_t *image, const unsigned char *entry)
 {
     ts_block index[REL_MAX_INDEX_BLOCKS];
     int n = rel_index_blocks(type, image, entry, index, REL_MAX_INDEX_BLOCKS);
@@ -135,7 +135,7 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
         return "broken side sector chain";
     }
     int first_ss = 0;
-    if (n > 0 && image[linear_sector(type, index[0].track, index[0].sector) * BLOCKSIZE + 2] == SSS_ID) {
+    if (n > 0 && cbm_block(image, linear_sector(type, index[0].track, index[0].sector), false)[2] == SSS_ID) {
         first_ss = 1;
     }
     if (n == first_ss) {
@@ -144,7 +144,7 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
     int t, s;
     ts_get(type, entry + FILETRACKOFFSET, &t, &s);
     for (int i = first_ss; i < n; i++) {
-        const unsigned char *ss = image + linear_sector(type, index[i].track, index[i].sector) * BLOCKSIZE;
+        const unsigned char *ss = cbm_block(image, linear_sector(type, index[i].track, index[i].sector), false);
         if (ss[3] != entry[REL_RECORD_LENGTH]) {
             return "record length in side sector differs";
         }
@@ -161,7 +161,7 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
             if (!valid_ts(type, t, s)) {
                 return "broken data chain";
             }
-            const unsigned char *d = image + linear_sector(type, t, s) * BLOCKSIZE;
+            const unsigned char *d = cbm_block(image, linear_sector(type, t, s), false);
             link_get(type, d, &t, &s);
         }
     }
@@ -170,7 +170,7 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
     }
     if (first_ss) {
         /* the super side sector lists the first side sector of every group */
-        const unsigned char *sss = image + linear_sector(type, index[0].track, index[0].sector) * BLOCKSIZE;
+        const unsigned char *sss = cbm_block(image, linear_sector(type, index[0].track, index[0].sector), false);
         int lt, ls;
         if (!link_get(type, sss, &lt, &ls) || lt != index[1].track || ls != index[1].sector) {
             return "super side sector does not link to the first side sector";
@@ -189,12 +189,12 @@ rel_check_index(image_type type, const unsigned char *image, const unsigned char
 /* side sectors and super side sector for the data blocks db, and the
    directory entry (first data block, index, record length) */
 void
-rel_write_index(image_type type, unsigned char *image, unsigned char *entry, const ts_block *db, int data_blocks,
+rel_write_index(image_type type, const cbm_img_t *image, unsigned char *entry, const ts_block *db, int data_blocks,
                 const ts_block *ss, int nss, ts_block sss, int record_length)
 {
     unsigned char fill = hddos(type) ? 0xff : 0;
     for (int j = 0; j < nss; j++) {
-        unsigned char *b = image + linear_sector(type, ss[j].track, ss[j].sector) * BLOCKSIZE;
+        unsigned char *b = cbm_block(image, linear_sector(type, ss[j].track, ss[j].sector), true);
         memset(b, 0, BLOCKSIZE);
         memset(b + 4, fill, BLOCKSIZE - 4);
         int first = j * SS_DATA_BLOCKS;
@@ -218,7 +218,7 @@ rel_write_index(image_type type, unsigned char *image, unsigned char *entry, con
         }
     }
     if (rel_has_super_side_sector(type)) {
-        unsigned char *b = image + linear_sector(type, sss.track, sss.sector) * BLOCKSIZE;
+        unsigned char *b = cbm_block(image, linear_sector(type, sss.track, sss.sector), true);
         memset(b, fill, BLOCKSIZE);
         link_set(type, b, ss[0].track, ss[0].sector);
         b[2] = SSS_ID;

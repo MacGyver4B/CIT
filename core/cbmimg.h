@@ -35,6 +35,32 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * Block access. The core never touches an image directly but asks for a
+ * block of 256 bytes by its linear number (lba); write = true if it will
+ * change the block. A user of the core keeps at least CBMIMG_MIN_BLOCKS
+ * blocks valid at a time: no core function holds more pointers at once.
+ *
+ * CIT has the whole image in RAM: cbm_img_t is unsigned char and a block
+ * is image + lba * 256. Another user (the petSD2 firmware) defines
+ * CBMIMG_HANDLE as its own type before including this header and
+ * provides cbm_block() itself.
+ */
+#ifdef CBMIMG_HANDLE
+typedef CBMIMG_HANDLE cbm_img_t;
+#else
+typedef unsigned char cbm_img_t;
+#endif
+#define CBMIMG_MIN_BLOCKS 4
+unsigned char *cbm_block(const cbm_img_t *image, unsigned int lba, bool write);
+
+/* a byte at an offset in the image */
+static inline unsigned char *
+cbm_byte(const cbm_img_t *image, unsigned long offset, bool write)
+{
+    return cbm_block(image, (unsigned int)(offset >> 8), write) + (offset & 0xff);
+}
+
 #define DIRENTRIESPERBLOCK     8
 #define MAXTRACKS              257  /* most tracks of any image, track 0 included (D68: 0-255) */
 #define MAXSECTORS             192  /* most sectors per track (D90: 6 heads x 32) */
@@ -197,24 +223,24 @@ typedef struct {
     unsigned char track;
     unsigned char sector;
 } ts_block;
-int dos_free_blocks(image_type type, const unsigned char *image, int track);
-int dos_getsec(image_type type, const unsigned char *image, int track, int start);
+int dos_free_blocks(image_type type, const cbm_img_t *image, int track);
+int dos_getsec(image_type type, const cbm_img_t *image, int track, int start);
 /* rel.c: REL files (data + side sector index) */
 #define REL_MAX_INDEX_BLOCKS (1 + 126 * 6)   /* super side sector + side sectors */
 bool rel_has_super_side_sector(image_type type);
-int rel_index_blocks(image_type type, const unsigned char *image, const unsigned char *entry, ts_block *blocks, int max);
-const char *rel_check_index(image_type type, const unsigned char *image, const unsigned char *entry);
+int rel_index_blocks(image_type type, const cbm_img_t *image, const unsigned char *entry, ts_block *blocks, int max);
+const char *rel_check_index(image_type type, const cbm_img_t *image, const unsigned char *entry);
 int rel_index_count(image_type type, int data_blocks);
 bool rel_pair_get(image_type type, const unsigned char *p, int *track, int *sector);
-void rel_write_index(image_type type, unsigned char *image, unsigned char *entry, const ts_block *db, int data_blocks,
+void rel_write_index(image_type type, const cbm_img_t *image, unsigned char *entry, const ts_block *db, int data_blocks,
                      const ts_block *ss, int nss, ts_block sss, int record_length);
-bool dos_first_block(image_type type, const unsigned char *image, int *track, int *sector);
-bool dos_next_block(image_type type, const unsigned char *image, int *track, int *sector, int increment);
+bool dos_first_block(image_type type, const cbm_img_t *image, int *track, int *sector);
+bool dos_next_block(image_type type, const cbm_img_t *image, int *track, int *sector, int increment);
 bool is_system_block(image_type type, int track, int sector);
 void bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *bit);
-int bam_track_free(image_type type, const unsigned char *image, int track);
-void bam_bit_set(image_type type, unsigned char *image, int track, int sector, bool free);
-bool bam_recount(image_type type, unsigned char *image, int track);
+int bam_track_free(image_type type, const cbm_img_t *image, int track);
+void bam_bit_set(image_type type, const cbm_img_t *image, int track, int sector, bool free);
+bool bam_recount(image_type type, const cbm_img_t *image, int track);
 int header_sector(image_type type);
 bool dos30(image_type type);
 
@@ -223,28 +249,28 @@ void shown_id(image_type type, const unsigned char *header, unsigned char *out);
 bool hddos(image_type type);
 /* hddos.c: HD-DOS (8061/8062, 8070) */
 int hd_bam_blocks(image_type type);
-bool hd_is_free(image_type type, const unsigned char *image, int track, int sector);
-void hd_set(image_type type, unsigned char *image, int track, int sector, bool free);
-int hd_track_free(image_type type, const unsigned char *image, int track);
+bool hd_is_free(image_type type, const cbm_img_t *image, int track, int sector);
+void hd_set(image_type type, const cbm_img_t *image, int track, int sector, bool free);
+int hd_track_free(image_type type, const cbm_img_t *image, int track);
 bool hd_is_system_block(image_type type, int track, int sector);
-void hd_format(image_type type, unsigned char *image);
-bool hd_first_block(image_type type, const unsigned char *image, int *track, int *sector);
-bool hd_next_block(image_type type, const unsigned char *image, int *track, int *sector);
-int hd_next_on_track(image_type type, const unsigned char *image, int track, int sector);
-void hd_fix_lrc(image_type type, unsigned char *image);
-int hd_bad_lrc(image_type type, const unsigned char *image);
+void hd_format(image_type type, const cbm_img_t *image);
+bool hd_first_block(image_type type, const cbm_img_t *image, int *track, int *sector);
+bool hd_next_block(image_type type, const cbm_img_t *image, int *track, int *sector);
+int hd_next_on_track(image_type type, const cbm_img_t *image, int track, int sector);
+void hd_fix_lrc(image_type type, const cbm_img_t *image);
+int hd_bad_lrc(image_type type, const cbm_img_t *image);
 
 /* dos30.c: DOS 3.0 (D9060/D9090, 8280) */
 int dos30_bam_blocks(image_type type);
 void dos30_bam_block(image_type type, int i, int *track, int *sector, int *low, int *high);
 void dos30_bam_entry(image_type type, int track, int sector, int *count, int *bitmap, int *bit);
-int dos30_track_free(image_type type, const unsigned char *image, int track);
+int dos30_track_free(image_type type, const cbm_img_t *image, int track);
 bool dos30_is_system_block(image_type type, int track, int sector);
-void dos30_format(image_type type, unsigned char *image);
-void dos30_set_id(image_type type, unsigned char *image, const unsigned char *id);
-bool dos30_first_block(image_type type, const unsigned char *image, int *track, int *sector);
-bool dos30_next_block(image_type type, const unsigned char *image, int *track, int *sector, int increment);
-int dos30_next_on_track(image_type type, const unsigned char *image, int track, int sector, int increment);
+void dos30_format(image_type type, const cbm_img_t *image);
+void dos30_set_id(image_type type, const cbm_img_t *image, const unsigned char *id);
+bool dos30_first_block(image_type type, const cbm_img_t *image, int *track, int *sector);
+bool dos30_next_block(image_type type, const cbm_img_t *image, int *track, int *sector, int increment);
+int dos30_next_on_track(image_type type, const cbm_img_t *image, int track, int sector, int increment);
 int linear_sector(image_type type, int track, int sector);
 int sector_code(image_type type, int track, int sector);
 int sector_index(image_type type, int track, int code);
@@ -259,11 +285,11 @@ void ts_set(image_type type, unsigned char *p, int track, int sector);
 int user_block(image_type type, int track, int code);
 bool block_valid(image_type type, int track, int sector);
 const char *ts_name(image_type type, int track, int sector);
-int is_sector_free(image_type type, const unsigned char* image, int track, int sector, int numdirblocks, int dir_sector_interleave);
-void mark_sector(image_type type, unsigned char* image, int track, int sector, int free);
+int is_sector_free(image_type type, const cbm_img_t *image, int track, int sector, int numdirblocks, int dir_sector_interleave);
+void mark_sector(image_type type, const cbm_img_t *image, int track, int sector, int free);
 int get_header_offset(image_type type);
 int get_id_offset(image_type type);
-bool next_dir_entry(image_type type, const unsigned char* image, int *track, int *sector, int *offset, char *blockmap);
+bool next_dir_entry(image_type type, const cbm_img_t *image, int *track, int *sector, int *offset, char *blockmap);
 bool match_filename(const unsigned char *pattern, const unsigned char *filename);
 
 #define SS_PER_GROUP      6     /* REL: side sectors per group */

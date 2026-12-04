@@ -68,14 +68,14 @@ dos30_bam_entry(image_type type, int track, int sector, int *count, int *bitmap,
 }
 
 int
-dos30_track_free(image_type type, const unsigned char *image, int track)
+dos30_track_free(image_type type, const cbm_img_t *image, int track)
 {
     int n = 0;
     int per = per_surface(type, track);
     for (int h = 0; h < fmt(type)->surfaces; h++) {
         int count, bitmap, bit;
         dos30_bam_entry(type, track, h * per, &count, &bitmap, &bit);
-        n += image[count];
+        n += *cbm_byte(image, count, false);
     }
     return n;
 }
@@ -100,10 +100,10 @@ dos30_is_system_block(image_type type, int track, int sector)
 /* pointer block, empty bad sector list, header link and BAM chain; the
    BAM entries are filled by the caller */
 void
-dos30_format(image_type type, unsigned char *image)
+dos30_format(image_type type, const cbm_img_t *image)
 {
-    unsigned char *z = image + linear_sector(type, 0, 0) * BLOCKSIZE;
-    unsigned char *dir = image + linear_sector(type, dirtrack(type), header_sector(type)) * BLOCKSIZE;
+    unsigned char *z = cbm_block(image, linear_sector(type, 0, 0), true);
+    unsigned char *dir = cbm_block(image, linear_sector(type, dirtrack(type), header_sector(type)), true);
     int bt, bs, low, high;
     dos30_bam_block(type, 0, &bt, &bs, &low, &high);
     link_set(type, z, 0, 1);
@@ -112,7 +112,7 @@ dos30_format(image_type type, unsigned char *image)
     ts_set(type, z + 4, dirtrack(type), first_dir_sector(type));
     ts_set(type, z + 6, dirtrack(type), header_sector(type));
     ts_set(type, z + 8, bt, bs);
-    memset(image + linear_sector(type, 0, 1) * BLOCKSIZE, 0xff, BLOCKSIZE);
+    memset(cbm_block(image, linear_sector(type, 0, 1), true), 0xff, BLOCKSIZE);
     link_set(type, dir, dirtrack(type), first_dir_sector(type));
     dir[0x16] = FILENAMEEMPTYCHAR;
     dir[0x17] = FILENAMEEMPTYCHAR;
@@ -123,7 +123,7 @@ dos30_format(image_type type, unsigned char *image)
     for (int i = 0; i < n; i++) {
         int t, sec;
         dos30_bam_block(type, i, &t, &sec, &low, &high);
-        unsigned char *bam = image + linear_sector(type, t, sec) * BLOCKSIZE;
+        unsigned char *bam = cbm_block(image, linear_sector(type, t, sec), true);
         int l2, h2;
         if (i + 1 < n) {
             int nt, ns;
@@ -146,9 +146,9 @@ dos30_format(image_type type, unsigned char *image)
 
 /* the disk id is kept in the pointer block as well */
 void
-dos30_set_id(image_type type, unsigned char *image, const unsigned char *id)
+dos30_set_id(image_type type, const cbm_img_t *image, const unsigned char *id)
 {
-    unsigned char *z = image + linear_sector(type, 0, 0) * BLOCKSIZE;
+    unsigned char *z = cbm_block(image, linear_sector(type, 0, 0), true);
     z[10] = id[0];
     z[11] = id[1];
 }
@@ -171,13 +171,13 @@ dos30_set_id(image_type type, unsigned char *image, const unsigned char *id)
  * Sectors here are DOS numbers within a surface (base .. base + per - 1).
  */
 static bool
-is_free(image_type type, const unsigned char *image, int track, int head, int s)
+is_free(image_type type, const cbm_img_t *image, int track, int head, int s)
 {
     return is_sector_free(type, image, track, head * per_surface(type, track) + s - fmt(type)->sector_base, 0, 0);
 }
 
 static int
-head_free(image_type type, const unsigned char *image, int track, int head)
+head_free(image_type type, const cbm_img_t *image, int track, int head)
 {
     int n = 0;
     int base = fmt(type)->sector_base;
@@ -190,7 +190,7 @@ head_free(image_type type, const unsigned char *image, int track, int head)
 /* GETSEC on one surface: first free sector from start, else from the first
    one; returns the index on the track, -1 = none */
 static int
-getsec(image_type type, const unsigned char *image, int track, int head, int start)
+getsec(image_type type, const cbm_img_t *image, int track, int head, int start)
 {
     int base = fmt(type)->sector_base;
     int end = base + per_surface(type, track);
@@ -208,7 +208,7 @@ getsec(image_type type, const unsigned char *image, int track, int head, int sta
 }
 
 static int
-fndnxt(image_type type, const unsigned char *image, int track, int head, int s, int increment)
+fndnxt(image_type type, const cbm_img_t *image, int track, int head, int s, int increment)
 {
     int limit = fmt(type)->sector_base + per_surface(type, track);
     s += increment;
@@ -222,7 +222,7 @@ fndnxt(image_type type, const unsigned char *image, int track, int head, int s, 
 }
 
 static bool
-nxtds(image_type type, const unsigned char *image, int *track, int *sector, int increment)
+nxtds(image_type type, const cbm_img_t *image, int *track, int *sector, int increment)
 {
     int dt = dirtrack(type);
     int maxtrk = image_num_tracks(type) + 1;
@@ -279,7 +279,7 @@ nxtds(image_type type, const unsigned char *image, int *track, int *sector, int 
 static int intflg = 0;
 
 bool
-dos30_first_block(image_type type, const unsigned char *image, int *track, int *sector)
+dos30_first_block(image_type type, const cbm_img_t *image, int *track, int *sector)
 {
     intflg ^= 0xff;
     *track = dirtrack(type) + (intflg ? 1 : -1);
@@ -288,7 +288,7 @@ dos30_first_block(image_type type, const unsigned char *image, int *track, int *
 }
 
 bool
-dos30_next_block(image_type type, const unsigned char *image, int *track, int *sector, int increment)
+dos30_next_block(image_type type, const cbm_img_t *image, int *track, int *sector, int increment)
 {
     return nxtds(type, image, track, sector, increment);
 }
@@ -296,7 +296,7 @@ dos30_next_block(image_type type, const unsigned char *image, int *track, int *s
 /* the next free sector after sector on the same track (surfaces in a
    circle), -1 if the track is full */
 int
-dos30_next_on_track(image_type type, const unsigned char *image, int track, int sector, int increment)
+dos30_next_on_track(image_type type, const cbm_img_t *image, int track, int sector, int increment)
 {
     int per = per_surface(type, track);
     int head = sector / per;
