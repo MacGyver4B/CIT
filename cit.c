@@ -231,6 +231,10 @@ usage(void)
     printf("Miscellaneous:\n");
     printf("=============\n");
     printf("-h            Print this command line help.\n");
+    printf("Long names:   --help -h, --write -w, --extract -X, --export -XA,\n");
+    printf("              --file-name -f, --type -T, --disk-name -n, --disk-id -i,\n");
+    printf("              --image-type -D, --validate -V, --verbose -v, --quiet -q,\n");
+    printf("              --restore -R\n");
     printf("-v            Be verbose.\n");
     printf("-q            Be quiet.\n");
     printf("-U mapping    Print PETSCII as Unicode (requires Unicode 13.0 font, e.g.\n");
@@ -1812,6 +1816,25 @@ main(int argc, char* argv[])
     char* imagepath = NULL;
     char* filename_g64 = NULL;
 
+    /* long names of the short options from cc1541 */
+    static const char *const aliases[][2] = {
+        { "--help", "-h" },          { "--write", "-w" },
+        { "--extract", "-X" },       { "--export", "-XA" },
+        { "--file-name", "-f" },     { "--type", "-T" },
+        { "--disk-name", "-n" },     { "--disk-id", "-i" },
+        { "--image-type", "-D" },    { "--validate", "-V" },
+        { "--verbose", "-v" },       { "--quiet", "-q" },
+        { "--restore", "-R" },
+    };
+    for (int a = 1; a < argc; a++) {
+        for (size_t k = 0; k < sizeof aliases / sizeof aliases[0]; k++) {
+            if (strcmp(argv[a], aliases[k][0]) == 0) {
+                argv[a] = (char *)aliases[k][1];
+                break;
+            }
+        }
+    }
+
     /* cit --basic ...: BASIC listings (token.c) */
     if (argc >= 2 && strcmp(argv[1], "--basic") == 0) {
         return basic_main(argc, argv);
@@ -2456,6 +2479,11 @@ main(int argc, char* argv[])
         return -1;
     }
     imagepath = argv[argc-1];
+    if (imagepath[0] == '-' && imagepath[1] != 0) {
+        fprintf(stderr, "ERROR: Unknown option \"%s\", or no image given\n", imagepath);
+        printf("Use -h for help.\n");
+        return -1;
+    }
     if (dovalidate && !modified && num_files == 0 && num_patches == 0) {
         /* -V with nothing to write is --check */
         dovalidate = 0;

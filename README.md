@@ -10,7 +10,7 @@ The aim is one tool for all Dxx images, with the PET/CBM drives first.
   no file leaves the computer)
 * **Windows**: `cit.exe` from
   [Releases](https://github.com/MacGyver4B/CIT/releases/latest),
-  a command line program without installation; `cit -h` lists all options
+  a command line program without installation; `cit -h` (or `--help`) lists all options
 * **Linux, macOS**: `make`, see "Building" below
 
 What it does, in short: write and extract files (also as BASIC listings,
@@ -363,6 +363,9 @@ Formats:
 
 Other:
 
+* block commands as in c1541: `--chain t/s`, block to and from a file
+  (`bread`/`bwrite`), fill and copy blocks (also between images),
+  allocate and free single blocks (B-A/B-F)
 * Transwarp: decoding unencrypted files back to PRG
 * CSV and text as UTF-8 with graphic characters for REL as well
 
@@ -696,6 +699,10 @@ v0.3 (in progress)
   good one (both broken: USR + DEL + NAME.2); directory loops ended.
   Before, it refused everything beyond the BAM and kept unclosed files.
 * --forensic keeps lost chains as DEL entries lost.1, lost.2 ...
+* Long names for the short options of cc1541: --help, --write, --extract,
+  --export (-XA), --file-name, --type, --disk-name, --disk-id,
+  --image-type (-D), --validate, --verbose, --quiet, --restore. An unknown
+  option at the end is an error; before, it was taken as the image name.
 
 v0.2 (November 2026)
 
