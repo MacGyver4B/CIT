@@ -331,6 +331,11 @@ int unpack_to_folder(image_type type, const unsigned char *image, const char *fo
 ts_block **auto_plan(image_type type, const unsigned char *image, imagefile *files, int num_files, const int *num_blocks, int star_file);
 bool swap_dir_entries(image_type type, unsigned char *image, const unsigned char *pname, int position);
 bool move_dir_entry(image_type type, unsigned char *image, int from, int to);
+/* hdsys.c: system files ASTERISK and COPY of the 8070 hard disk */
+bool hd8070(image_type type);
+int hd8070_add_system_files(image_type type, const unsigned char *image, bool new_image, imagefile *files, int num_files,
+                            int sector_interleave, int first_sector_new_track);
+bool hd8070_place_system_files(image_type type, unsigned char *image);
 
 void update_directory(image_type type, unsigned char* image, unsigned char* header, unsigned char* id, unsigned char *bam_message, int shadowdirtrack);
 void initialize_directory(image_type type, unsigned char* image, unsigned char* header, unsigned char* id, unsigned char * bam_message, int shadowdirtrack, int usedirtrack);

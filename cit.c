@@ -93,6 +93,9 @@ usage(void)
     printf("--check       Report everything that is wrong: problems (data at risk),\n");
     printf("              repairable things, notes. Exit code 0 clean, 1 repairable,\n");
     printf("              2 problems. -V is the same check.\n");
+    printf("--8070-system Write the system files ASTERISK (loader for LOAD\"*\") and COPY\n");
+    printf("              (overlay the COPY of the 8070 loads) into the first two directory\n");
+    printf("              slots of an existing D68; a new D68 always gets them.\n");
     printf("--repair      Repair like a VALIDATE of the drive: bad links, loops and\n");
     printf("              cross-linked chains are cut (0/$FF), unclosed files closed if\n");
     printf("              complete (else deleted), REL files rebuilt from their good\n");
@@ -1919,6 +1922,8 @@ main(int argc, char* argv[])
     const char *diff_path = NULL;     /* --diff */
     bool do_check = false;            /* --check */
     bool do_repair = false;           /* --repair */
+    bool hd_system = false;           /* --8070-system */
+    bool new_image = false;
     char *deletions[MAXNUMFILES];     /* --delete */
     int num_deletions = 0;
     int delete_numbers[MAXNUMFILES];  /* --delete-entry */
@@ -2300,6 +2305,9 @@ main(int argc, char* argv[])
             }
             delete_numbers[num_delete_numbers++] = (int)n;
             j++;
+            modified = 1;
+        } else if (strcmp(argv[j], "--8070-system") == 0) {
+            hd_system = true;
             modified = 1;
         } else if (strcmp(argv[j], "--repair") == 0) {
             do_repair = true;
@@ -2787,6 +2795,7 @@ main(int argc, char* argv[])
     FILE* f = fopen(imagepath, "rb");
     if (f == NULL) {
         modified = 1;
+        new_image = true;
         if (!quiet) {
             printf("Adding %d files to new image %s\n", num_files, basename((unsigned char*)imagepath));
         }
@@ -2871,6 +2880,21 @@ main(int argc, char* argv[])
         }
     }
 
+    /* a new 8070 hard disk gets the system files ASTERISK and COPY, an
+       existing one with --8070-system */
+    bool place_hd_system = hd8070(type) && (new_image || hd_system);
+    int num_sys = 0;
+    if (place_hd_system) {
+        int n = hd8070_add_system_files(type, image, new_image, files, num_files,
+                                        defaultSectorInterleave, default_first_sector_new_track);
+        num_sys = n - num_files;
+        num_files = n;
+    } else if (hd_system) {
+        fprintf(stderr, "ERROR: --8070-system: the image is no 8070 hard disk (D68)\n");
+        free(image);
+        return -1;
+    }
+
     /* Print command line before adding anything to the image */
     if(print_art_commandline) {
         convert_to_commandline(type, image);
@@ -2912,32 +2936,51 @@ main(int argc, char* argv[])
     /* Apply patches */
     apply_patches(type, image, patches, num_patches);
 
+    /* the system files of the 8070 first, where the DOS (and VICE's c1541)
+       puts them */
+    if (num_sys > 0) {
+        alloc_mode_t saved = alloc_mode;
+        alloc_mode = ALLOC_DOS;
+        for (int i = 0; i < num_sys; i++) {
+            create_dir_entries(type, image, files + i, 1, dir_sector_interleave, shadowdirtrack, nooverwrite);
+            write_files(type, image, files + i, 1, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy, NULL);
+        }
+        alloc_mode = saved;
+    }
+    {
+    imagefile *ufiles = files + num_sys;   /* the files of the user */
+    int unum = num_files - num_sys;
+
     bool any_loop = false;
-    for (int i = 0; i < num_files; i++) {
-        any_loop |= files[i].loop_file;
+    for (int i = 0; i < unum; i++) {
+        any_loop |= ufiles[i].loop_file;
     }
     if (hddos(type) && alloc_mode == ALLOC_DOS && !any_loop) {
         /* HD-DOS takes a new directory block from the same allocation as
            the data, when the file that needs it is opened: one file after
            the other, directory entry first */
-        int all = num_files;
+        int all = unum;
         for (int i = 0; i < all; i++) {
-            num_files = 1;
-            create_dir_entries(type, image, files + i, 1, dir_sector_interleave, shadowdirtrack, nooverwrite);
-            write_files(type, image, files + i, 1, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy, NULL);
+            unum = 1;
+            create_dir_entries(type, image, ufiles + i, 1, dir_sector_interleave, shadowdirtrack, nooverwrite);
+            write_files(type, image, ufiles + i, 1, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy, NULL);
         }
-        num_files = all;
+        unum = all;
     } else {
         /* Create directory entries */
-        create_dir_entries(type, image, files, num_files, dir_sector_interleave, shadowdirtrack, nooverwrite);
+        create_dir_entries(type, image, ufiles, unum, dir_sector_interleave, shadowdirtrack, nooverwrite);
 
         /* Write files and mark sectors in BAM */
-        write_files(type, image, files, num_files, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy,
+        write_files(type, image, ufiles, unum, usedirtrack, dirtracksplit, shadowdirtrack, numdirblocks, dir_sector_interleave, allocation_strategy,
                     (dirpos == 1) ? dirpos_name : NULL);
     }
 
     if (dirpos > 0 && !swap_dir_entries(type, image, dirpos_name, dirpos)) {
         return -1;
+    }
+    }
+    if (place_hd_system && !hd8070_place_system_files(type, image) && hd_system) {
+        retval = 1;
     }
 
     /* Print allocation info */

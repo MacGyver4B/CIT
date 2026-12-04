@@ -132,6 +132,13 @@ HD-DOS of the 8061/8062 8" floppy (DOS 901488) and the 8070 hard disk
   volume label, bad sector list, BAM blocks and the first directory block
   one after the other on track 0; the DOS finds everything through the
   volume label
+* a new D68 gets the system files ASTERISK and COPY in the first two
+  directory slots, as VICE's c1541 formats it: the COPY command of the 8070
+  is an overlay the DOS loads from the second entry (closed PRG, load
+  address $3800, else 62 FILE NOT FOUND), and VALIDATE compresses the
+  directory, so the first entry must be a real file too. ASTERISK is a
+  loader for `LOAD"*",8` that starts `0:PROGRAM` (BASIC 2 and 4).
+  `--8070-system` puts both back into an existing D68
 * allocation as HDALLOC: the first block of a file, and every new
   directory block, from 0/1 on, then the first free block of the disk;
   the next block 10 sectors ahead on the same surface, then that

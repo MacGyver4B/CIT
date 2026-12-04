@@ -101,6 +101,9 @@ images, GEOS files, used blocks of no file, error tables.
 *--repair*::
   Repair like a VALIDATE of the drive: bad links, loops and cross-linked chains are cut (0/$FF), unclosed files closed if complete (else deleted), REL files rebuilt from their good chain (both broken: data USR, side sectors DEL), then the BAM made anew (also entries at 0/0, separators on D80/D82, header bytes). The same rules as V of NODISKEMU-pico.
 
+*--8070-system*::
+  Write the system files of the 8070 into the first two directory slots of an existing D68: ASTERISK, a loader for LOAD"*",8 that starts 0:PROGRAM, and COPY, the overlay the COPY command of HD-DOS X.03 loads from the second entry (closed PRG, load address $3800). Missing files are written, then both entries are swapped into place. A new D68 always gets them.
+
 *--forensic*::
   --repair, and chains of blocks allocated in the BAM but used by no file are kept as DEL entries lost.1, lost.2 ...
 
