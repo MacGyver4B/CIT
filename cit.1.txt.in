@@ -13,7 +13,7 @@ Commodore disk images (D64, D71, D81, D80, D82, D90)
 
 == Synopsis
 
-*cit* [_options_] _image_.[_d64|d67|d71|d81|d80|d82|d90|d61|d62|d70_]
+*cit* [_options_] _image_.[_d64|d67|d71|d81|d80|d82|d83|d90|d60|d61|d62|d70_]
 
 *cit* *--sums* _file_...
 
@@ -58,7 +58,7 @@ a version for the browser: https://macgyver4b.github.io/CIT/
 2031, 4040   D64 without Transwarp, 35 tracks (also d40)
 1541         D64 (also d41, d64; default for .d64)
 1571 D71, 1581 D81, 8050 D80, 8250 and 1001 D82
-8280         D82 of the 8280 (also d83; DOS 3.0, 2 x 26 sectors)
+8280         D83 (also d83; DOS 3.0, 2 x 26 sectors)
 8061, 8062   D61, D62 (HD-DOS 8" floppy)
 8070         D70 (also d70; HD-DOS hard disk, 4 surfaces; .d68 is still read)
 D9060, D9090 D90 (also d60, d90)

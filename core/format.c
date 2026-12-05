@@ -103,7 +103,7 @@ static const format_t formats[] = {
        head (free count, 32 bits). Same as VICE and as the N command of the
        DOS (which fills free blocks with $AA $55). */
     [IMAGE_D60] = {
-        .name = "D90 (D9060)", .ext = ".d90", .num_tracks = 152, .sides = 1,
+        .name = "D60", .ext = ".d60", .num_tracks = 152, .sides = 1,
         .zone = {{152, 128}},
         .dir_track = 76, .first_dir_sector = 10, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
@@ -212,7 +212,7 @@ static const format_t formats[] = {
         .family = FAM_HD, .free_with_dirtrack = true, .free_with_track0 = true
     },
     [IMAGE_D8280] = {
-        .name = "D82 (8280, D83)", .ext = ".d82", .num_tracks = 76, .sides = 1,
+        .name = "D83", .ext = ".d83", .num_tracks = 76, .sides = 1,
         .zone = {{76, 52}},
         .dir_track = 38, .first_dir_sector = 9, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
@@ -224,10 +224,10 @@ static const format_t formats[] = {
     },
 };
 
-/* --image-type: CBM model numbers (D9060/D9090 with their D), the image
-   types and, for a variant within an extension, its identifier as in VICE's
-   c1541 (5.12.2026): d83 = 8280 in a .d82, d60 = D9060 in a .d90, d70 = 8070
-   (formerly D68) */
+/* --image-type: CBM model numbers (D9060/D9090 with their D) and the image
+   types (Stefan, 5.12.2026): d83 = 8280 (.d83), d60 = D9060 (.d60), d70 =
+   8070 (.d70, formerly .d68); an 8280 in a .d82 and a D9060 in a .d90 are
+   still recognised by their size */
 static const struct {
     const char *name;
     image_type type;
@@ -283,11 +283,12 @@ image_type_by_ext(const char *path)
         image_type type;
     } exts[] = {
         { ".d64", IMAGE_D64 }, { ".d71", IMAGE_D71 }, { ".d81", IMAGE_D81 }, { ".d80", IMAGE_D80 },
-        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d67", IMAGE_D67 },
+        { ".d82", IMAGE_D82 }, { ".d83", IMAGE_D8280 }, { ".d90", IMAGE_D90 },
+        { ".d60", IMAGE_D60 }, { ".d67", IMAGE_D67 },
         { ".d61", IMAGE_D61 }, { ".d62", IMAGE_D62 }, { ".d70", IMAGE_D70 },
-        /* LEGACY (names before 5.12.2026), only read, never written: see
+        /* LEGACY (name before 5.12.2026), only read, never written: see
            image_ext_legacy() */
-        { ".d60", IMAGE_D60 }, { ".d68", IMAGE_D70 },
+        { ".d68", IMAGE_D70 },
     };
     for (size_t i = 0; i < sizeof exts / sizeof exts[0]; i++) {
         if (cbm_strcasecmp(ext, exts[i].ext) == 0) {
@@ -298,22 +299,33 @@ image_type_by_ext(const char *path)
 }
 
 /* LEGACY extensions: the current extension for an old one, NULL if the
-   extension is current. .d60 (D9060) is .d90 now (d60 is only the
-   identifier when an image is created), .d68 (8070) is .d70. */
+   extension is current. .d68 (8070) is .d70. (A D9060 in a .d90 or an 8280
+   in a .d82 is recognised by its size, see image_family().) */
 const char *
 image_ext_legacy(const char *path)
 {
     size_t l = strlen(path);
-    if (l < 4) {
-        return NULL;
-    }
-    if (cbm_strcasecmp(path + l - 4, ".d60") == 0) {
-        return ".d90";
-    }
-    if (cbm_strcasecmp(path + l - 4, ".d68") == 0) {
+    if (l >= 4 && cbm_strcasecmp(path + l - 4, ".d68") == 0) {
         return ".d70";
     }
     return NULL;
+}
+
+/* Formats that share a file name extension in older images (VICE before
+   5.12.2026): an existing .d90 can be a D9060, a .d82 an 8280 (and the
+   other way round); the size decides. Returns the family, the type itself
+   for all others. */
+image_type
+image_family(image_type type)
+{
+    switch (type) {
+    case IMAGE_D60:
+        return IMAGE_D90;
+    case IMAGE_D8280:
+        return IMAGE_D82;
+    default:
+        return type;
+    }
 }
 
 bool

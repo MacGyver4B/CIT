@@ -209,7 +209,8 @@ int image_type_by_name(const char *name, bool *d40);
 const char *image_type_names(void);
 bool image_ext_known(const char *path);
 int image_type_by_ext(const char *path);
-const char *image_ext_legacy(const char *path);   /* LEGACY .d60/.d68 */
+const char *image_ext_legacy(const char *path);   /* LEGACY .d68 */
+image_type image_family(image_type type);         /* D60 -> D90, D8280 -> D82 */
 unsigned int image_num_tracks(image_type type);
 int first_track(image_type type);
 int first_data_track(image_type type);

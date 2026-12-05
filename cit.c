@@ -52,7 +52,7 @@ usage(void)
 {
     printf("\n*** This is CIT (Commodore Image Tools) version " VERSION " built on " __DATE__ " ***\n");
     printf("*** based on cc1541 4.2 by JackAsser, Krill, Claus and Bjoern Esser ***\n\n");
-    printf("Usage: cit [options] image.[d64|d67|d71|d81|d80|d82|d90|d61|d62|d70]\n\n");
+    printf("Usage: cit [options] image.[d64|d67|d71|d81|d80|d82|d83|d90|d60|d61|d62|d70]\n\n");
     printf("Disk Related:\n");
     printf("============\n");
     printf("-n diskname   Disk name, default='cit'.\n");
@@ -64,14 +64,14 @@ usage(void)
     printf("              2031, 4040   D64 without Transwarp, 35 tracks (also d40)\n");
     printf("              1541         D64 (also d41, d64; default for .d64)\n");
     printf("              1571 D71, 1581 D81, 8050 D80, 8250 and 1001 D82\n");
-    printf("              8280         D82 of the 8280 (also d83; DOS 3.0, 2 x 26 sectors)\n");
+    printf("              8280         D83 (also d83; DOS 3.0, 2 x 26 sectors)\n");
     printf("              8061, 8062   D61, D62 (HD-DOS 8\" floppy)\n");
     printf("              8070         D70 (also d70; HD-DOS hard disk, 4 surfaces;\n");
     printf("                           .d68 files are still read)\n");
-    printf("              D9060, D9090 D90 (also d60, d90)\n");
-    printf("              .d90 (D9060/D9090), .d82 (8250/8280) and .d70 (1-4\n");
-    printf("              surfaces) stand for more than one: an existing image\n");
-    printf("              tells by its size.\n");
+    printf("              D9060 D60, D9090 D90 (also d60, d90)\n");
+    printf("              .d70 (1-4 surfaces) stands for more than one: an existing\n");
+    printf("              image tells by its size. Older images: a D9060 in a .d90,\n");
+    printf("              an 8280 in a .d82 and .d68 files are still read.\n");
     printf("--convert src Copy all files of an image or a folder; the source is only read.\n");
     printf("              image -> new image: laid out anew (also another format),\n");
     printf("                       disk name and id of the source unless -n/-i\n");
@@ -2548,16 +2548,19 @@ main(int argc, char* argv[])
             type = t;
         }
     }
-    /* the same extension for two formats (VICE): .d90 for the D9060 and
-       the D9090, .d82 for the 8250 and the 8280; an existing image tells
-       by its size */
+    /* older images (VICE before 5.12.2026): a D9060 in a .d90, an 8280 in
+       a .d82; an existing image tells by its size (image_family) */
     {
         struct stat st;
         if (type != IMAGE_D64 && stat(imagepath, &st) == 0 && (long)st.st_size != (long)image_size(type)) {
             for (int k = 0; k < IMAGE_NUM_TYPES; k++) {
-                if (strcmp(fmt((image_type)k)->ext, fmt(type)->ext) == 0
+                if (image_family((image_type)k) == image_family(type)
                     && (long)st.st_size == (long)image_size((image_type)k)) {
                     type = (image_type)k;
+                    if (image_type_by_ext(imagepath) >= 0 && image_type_by_ext(imagepath) != (int)type) {
+                        fprintf(stderr, "Note: %s image in %s, the extension for it is %s now\n",
+                                fmt(type)->name, imagepath + strlen(imagepath) - 4, fmt(type)->ext);
+                    }
                     break;
                 }
             }

@@ -214,9 +214,9 @@ art_test
 hd_test() {
     rm -rf hd && mkdir hd && cd hd || exit 2
     "$CIT" -n test -i ab e90.d90 > /dev/null 2>&1
-    "$CIT" -D d60 -n test -i ab e60.d90 > /dev/null 2>&1
+    "$CIT" -D d60 -n test -i ab e60.d60 > /dev/null 2>&1
     if [ "$(cksum < e90.d90 | cut -d' ' -f1)" = 2958664800 ]; then ok; else bad "D9090: empty image differs from VICE"; fi
-    if [ "$(cksum < e60.d90 | cut -d' ' -f1)" = 801741380 ]; then ok; else bad "D9060: empty image differs from VICE"; fi
+    if [ "$(cksum < e60.d60 | cut -d' ' -f1)" = 801741380 ]; then ok; else bad "D9060: empty image differs from VICE"; fi
     if "$CIT" e90.d90 | grep -q "^29162 blocks free"; then ok; else bad "D9090: blocks free"; fi
     head -c 3000 /dev/urandom > a; head -c 200000 /dev/urandom > b; head -c 40 /dev/urandom > c
     for img in t90.d90 t60.d60; do
@@ -240,8 +240,11 @@ hd_test
 d8280_test() {
     rm -rf d82 && mkdir d82 && cd d82 || exit 2
     "$CIT" --image-type 8280 -n test -i ab e > /dev/null 2>&1
-    if [ -f e.d82 ] && [ "$(cksum < e.d82 | cut -d' ' -f1)" = 3835323607 ]; then ok; else bad "8280: empty image differs from VICE"; fi
-    if "$CIT" e.d82 | grep -q "^3946 blocks free"; then ok; else bad "8280: blocks free"; fi
+    if [ -f e.d83 ] && [ "$(cksum < e.d83 | cut -d' ' -f1)" = 3835323607 ]; then ok; else bad "8280: empty image differs from VICE"; fi
+    if "$CIT" e.d83 | grep -q "^3946 blocks free"; then ok; else bad "8280: blocks free"; fi
+    # older images: an 8280 in a .d82 is still recognised by its size
+    cp e.d83 old.d82
+    if "$CIT" old.d82 2>/dev/null | grep -q "^3946 blocks free"; then ok; else bad "8280 in .d82 not recognised"; fi
     args=""
     for i in 1 2 3 4 5 6 7 8 9 10; do
         head -c $((i * 1700)) /dev/zero | tr '\000' "$(printf "\\$(printf %o $((64 + i)))")" > f$i

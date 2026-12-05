@@ -50,28 +50,28 @@ formats and functions: see "Planned".
 | D81 | 1581 | 80 | 40/3 | disk id completed to "3D" like a real 1581 |
 | D80 | 8050 | 77 | 39/1 | BAM on 38/0 and 38/3 |
 | D82 | 8250, 1001 | 154 | 39/1 | BAM on 38/0, 38/3, 38/6, 38/9 |
-| D82 (8280) | 8280 | 77 x 2 sides | 38/10 | DOS 3.0, see below |
+| D83 | 8280 | 77 x 2 sides | 38/10 | DOS 3.0, see below |
 | D61 | 8061 | 77 | 0/(BAM+1) | HD-DOS 8" floppy, one side, see below |
 | D62 | 8062 | 77 x 2 sides | 0/(BAM+1) | HD-DOS 8" floppy, two sides |
 | D70 | 8070 | 256 x 1-4 surfaces | 0/(BAM+1) | HD-DOS hard disk |
-| D90 (D9060) | D9060 | 153 x 4 heads | 76/10 | hard disk, DOS 3.0, see below |
+| D60 | D9060 | 153 x 4 heads | 76/10 | hard disk, DOS 3.0, see below |
 | D90 (D9090) | D9090 | 153 x 6 heads | 76/10 | hard disk, DOS 3.0, see below |
 
 The extension selects the format; `--image-type` (short `-D`) overrides it
 with the model number of the drive (case does not matter; the earlier
 names `d40 d41 d64 d71 d81 d80 d82 d60 d90` still work). A new file name
 without extension gets the one of the drive: `cit --image-type 8280 -n
-disk new` makes `new.d82`. Some extensions stand for more than one format,
-as in VICE: `.d90` (D9060/D9090), `.d82` (8250/8280) and `.d70` (1-4
-surfaces); an existing image tells by its size, a new one is a D9090, an
-8250 or a 4 surface 8070 disk unless `--image-type` says otherwise. Empty
+disk new` makes `new.d83`. `.d70` stands for 1-4 surfaces; an existing
+image tells by its size, a new one is a 4 surface disk unless
+`--image-type` says otherwise. Older images with a D9060 in a `.d90` or an
+8280 in a `.d82` are recognised by their size too. Empty
 images of every format are byte identical to images formatted by VICE.
 
-Naming as in VICE (5.12.2026): the image type is the file name extension; a
-variant within an extension is chosen with an identifier when an image is
-created and recognised by its size when it is read: `d83` = 8280 in a
-`.d82`, `d60` = D9060 in a `.d90`. The 8070 image is now `.d70` (`d70`);
-`.d68` and `.d60` files are still read.
+Naming (Stefan, 5.12.2026): every format has its own extension: the 8280
+is `.d83` (`d83`), the D9060 `.d60` (`d60`), the 8070 `.d70` (`d70`,
+formerly `.d68`). Older images are still read: an 8280 in a `.d82` and a
+D9060 in a `.d90` are recognised by their size, `.d68` as `.d70`. (`.d88`
+was considered for the 8280 but is the PC-88/PC-98 disk format.)
 
 **Disk id:** the 5 byte id field is "id A0 dos-version". The C64 D64
 (D41) keeps the free 5 character id of cc1541. For all other formats
@@ -770,10 +770,10 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
 
 v0.3 (in progress)
 
-* Image names as in VICE (5.12.2026): the 8070 image is .d70 (formerly
-  .d68, still read), --image-type d70; identifiers d83 (8280 in a .d82) and
-  d60 (D9060 in a .d90) for new images; --image-type 1570 gives a D64
-  (the 1570 is single sided, as in VICE).
+* Image names (5.12.2026): .d83 for the 8280, .d60 for the D9060, .d70 for
+  the 8070 (formerly .d68); an 8280 in a .d82, a D9060 in a .d90 and .d68
+  files are still read; --image-type 1570 gives a D64 (the 1570 is single
+  sided, as in VICE).
 
 * -X/-XA name files with {$xx} escapes (as NODISKEMU-pico) instead of
   #xx, shifted letters as A-Z; --convert and -w read {$xx} back.
