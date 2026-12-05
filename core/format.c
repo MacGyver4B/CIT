@@ -103,7 +103,7 @@ static const format_t formats[] = {
        head (free count, 32 bits). Same as VICE and as the N command of the
        DOS (which fills free blocks with $AA $55). */
     [IMAGE_D60] = {
-        .name = "D60", .ext = ".d90", .num_tracks = 152, .sides = 1,
+        .name = "D90 (D9060)", .ext = ".d90", .num_tracks = 152, .sides = 1,
         .zone = {{152, 128}},
         .dir_track = 76, .first_dir_sector = 10, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
@@ -171,8 +171,8 @@ static const format_t formats[] = {
         .surfaces = 2, .surface_shift = 6,
         .family = FAM_HD, .free_with_dirtrack = true, .free_with_track0 = true
     },
-    [IMAGE_D68] = {
-        .name = "D68", .ext = ".d68", .num_tracks = 255, .sides = 1,
+    [IMAGE_D70] = {
+        .name = "D70", .ext = ".d70", .num_tracks = 255, .sides = 1,
         .zone = {{255, 128}},
         .dir_track = 0, .first_dir_sector = 21, .dir_interleave = 1, .file_interleave = 10,
         .header_offset = 0x03, .id_offset = 0x13, .id_len = 3, .dos_type = 0x01,
@@ -181,8 +181,8 @@ static const format_t formats[] = {
         .surfaces = 4, .surface_shift = 6,
         .family = FAM_HD, .free_with_dirtrack = true, .free_with_track0 = true
     },
-    [IMAGE_D68_1] = {
-        .name = "D68 (1 surface)", .ext = ".d68", .num_tracks = 255, .sides = 1,
+    [IMAGE_D70_1] = {
+        .name = "D70 (1 surface)", .ext = ".d70", .num_tracks = 255, .sides = 1,
         .zone = {{255, 32}},
         .dir_track = 0, .first_dir_sector = 8, .dir_interleave = 1, .file_interleave = 10,
         .header_offset = 0x03, .id_offset = 0x13, .id_len = 3, .dos_type = 0x01,
@@ -191,8 +191,8 @@ static const format_t formats[] = {
         .surfaces = 1, .surface_shift = 6,
         .family = FAM_HD, .free_with_dirtrack = true, .free_with_track0 = true
     },
-    [IMAGE_D68_2] = {
-        .name = "D68 (2 surfaces)", .ext = ".d68", .num_tracks = 255, .sides = 1,
+    [IMAGE_D70_2] = {
+        .name = "D70 (2 surfaces)", .ext = ".d70", .num_tracks = 255, .sides = 1,
         .zone = {{255, 64}},
         .dir_track = 0, .first_dir_sector = 12, .dir_interleave = 1, .file_interleave = 10,
         .header_offset = 0x03, .id_offset = 0x13, .id_len = 3, .dos_type = 0x01,
@@ -201,8 +201,8 @@ static const format_t formats[] = {
         .surfaces = 2, .surface_shift = 6,
         .family = FAM_HD, .free_with_dirtrack = true, .free_with_track0 = true
     },
-    [IMAGE_D68_3] = {
-        .name = "D68 (3 surfaces)", .ext = ".d68", .num_tracks = 255, .sides = 1,
+    [IMAGE_D70_3] = {
+        .name = "D70 (3 surfaces)", .ext = ".d70", .num_tracks = 255, .sides = 1,
         .zone = {{255, 96}},
         .dir_track = 0, .first_dir_sector = 16, .dir_interleave = 1, .file_interleave = 10,
         .header_offset = 0x03, .id_offset = 0x13, .id_len = 3, .dos_type = 0x01,
@@ -212,7 +212,7 @@ static const format_t formats[] = {
         .family = FAM_HD, .free_with_dirtrack = true, .free_with_track0 = true
     },
     [IMAGE_D8280] = {
-        .name = "D82 (8280)", .ext = ".d82", .num_tracks = 76, .sides = 1,
+        .name = "D82 (8280, D83)", .ext = ".d82", .num_tracks = 76, .sides = 1,
         .zone = {{76, 52}},
         .dir_track = 38, .first_dir_sector = 9, .dir_interleave = 3, .file_interleave = 10,
         .header_offset = 0x06, .id_offset = 0x18, .dos_type = 0,
@@ -224,8 +224,10 @@ static const format_t formats[] = {
     },
 };
 
-/* --image-type: CBM model numbers (D9060/D9090 with their D), and the
-   earlier names of -D */
+/* --image-type: CBM model numbers (D9060/D9090 with their D), the image
+   types and, for a variant within an extension, its identifier as in VICE's
+   c1541 (5.12.2026): d83 = 8280 in a .d82, d60 = D9060 in a .d90, d70 = 8070
+   (formerly D68) */
 static const struct {
     const char *name;
     image_type type;
@@ -237,8 +239,9 @@ static const struct {
     { "1571", IMAGE_D71, false }, { "1581", IMAGE_D81, false }, { "8050", IMAGE_D80, false },
     { "8250", IMAGE_D82, false }, { "1001", IMAGE_D82, false }, { "sfd1001", IMAGE_D82, false },
     { "8280", IMAGE_D8280, false }, { "8061", IMAGE_D61, false }, { "8062", IMAGE_D62, false },
-    { "8070", IMAGE_D68, false }, { "d61", IMAGE_D61, false }, { "d62", IMAGE_D62, false },
-    { "d68", IMAGE_D68, false }, { "d9060", IMAGE_D60, false }, { "d9090", IMAGE_D90, false },
+    { "8070", IMAGE_D70, false }, { "d61", IMAGE_D61, false }, { "d62", IMAGE_D62, false },
+    { "d70", IMAGE_D70, false }, { "d83", IMAGE_D8280, false },
+    { "d9060", IMAGE_D60, false }, { "d9090", IMAGE_D90, false },
     { "9060", IMAGE_D60, false }, { "9090", IMAGE_D90, false },
     { "d40", IMAGE_D64, true }, { "d41", IMAGE_D64, false }, { "d64", IMAGE_D64, false },
     { "d71", IMAGE_D71, false }, { "d81", IMAGE_D81, false }, { "d80", IMAGE_D80, false },
@@ -280,8 +283,9 @@ image_type_by_ext(const char *path)
         image_type type;
     } exts[] = {
         { ".d64", IMAGE_D64 }, { ".d71", IMAGE_D71 }, { ".d81", IMAGE_D81 }, { ".d80", IMAGE_D80 },
-        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d60", IMAGE_D60 }, { ".d67", IMAGE_D67 },
-        { ".d61", IMAGE_D61 }, { ".d62", IMAGE_D62 }, { ".d68", IMAGE_D68 },
+        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d60", IMAGE_D60 } /* earlier, still read */, { ".d67", IMAGE_D67 },
+        { ".d61", IMAGE_D61 }, { ".d62", IMAGE_D62 }, { ".d70", IMAGE_D70 },
+        { ".d68", IMAGE_D70 },     /* earlier name of .d70, still read */
     };
     for (size_t i = 0; i < sizeof exts / sizeof exts[0]; i++) {
         if (cbm_strcasecmp(ext, exts[i].ext) == 0) {

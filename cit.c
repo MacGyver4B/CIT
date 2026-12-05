@@ -52,7 +52,7 @@ usage(void)
 {
     printf("\n*** This is CIT (Commodore Image Tools) version " VERSION " built on " __DATE__ " ***\n");
     printf("*** based on cc1541 4.2 by JackAsser, Krill, Claus and Bjoern Esser ***\n\n");
-    printf("Usage: cit [options] image.[d64|d67|d71|d81|d80|d82|d90|d61|d62|d68]\n\n");
+    printf("Usage: cit [options] image.[d64|d67|d71|d81|d80|d82|d90|d61|d62|d70]\n\n");
     printf("Disk Related:\n");
     printf("============\n");
     printf("-n diskname   Disk name, default='cit'.\n");
@@ -64,11 +64,12 @@ usage(void)
     printf("              2031, 4040   D64 without Transwarp, 35 tracks (also d40)\n");
     printf("              1541         D64 (also d41, d64; default for .d64)\n");
     printf("              1571 D71, 1581 D81, 8050 D80, 8250 and 1001 D82\n");
-    printf("              8280         D82 of the 8280 (DOS 3.0, 2 x 26 sectors)\n");
+    printf("              8280         D82 of the 8280 (also d83; DOS 3.0, 2 x 26 sectors)\n");
     printf("              8061, 8062   D61, D62 (HD-DOS 8\" floppy)\n");
-    printf("              8070         D68 (HD-DOS hard disk, 4 surfaces)\n");
+    printf("              8070         D70 (also d70; HD-DOS hard disk, 4 surfaces;\n");
+    printf("                           .d68 files are still read)\n");
     printf("              D9060, D9090 D90 (also d60, d90)\n");
-    printf("              .d90 (D9060/D9090), .d82 (8250/8280) and .d68 (1-4\n");
+    printf("              .d90 (D9060/D9090), .d82 (8250/8280) and .d70 (1-4\n");
     printf("              surfaces) stand for more than one: an existing image\n");
     printf("              tells by its size.\n");
     printf("--convert src Copy all files of an image or a folder; the source is only read.\n");
@@ -95,7 +96,7 @@ usage(void)
     printf("              2 problems. -V is the same check.\n");
     printf("--8070-system Write the system files ASTERISK (loader for LOAD\"*\") and COPY\n");
     printf("              (overlay the COPY of the 8070 loads) into the first two directory\n");
-    printf("              slots of an existing D68; a new D68 always gets them.\n");
+    printf("              slots of an existing D70; a new D70 always gets them.\n");
     printf("--repair      Repair like a VALIDATE of the drive: bad links, loops and\n");
     printf("              cross-linked chains are cut (0/$FF), unclosed files closed if\n");
     printf("              complete (else deleted), REL files rebuilt from their good\n");
@@ -2890,7 +2891,7 @@ main(int argc, char* argv[])
         num_sys = n - num_files;
         num_files = n;
     } else if (hd_system) {
-        fprintf(stderr, "ERROR: --8070-system: the image is no 8070 hard disk (D68)\n");
+        fprintf(stderr, "ERROR: --8070-system: the image is no 8070 hard disk (D70)\n");
         free(image);
         return -1;
     }

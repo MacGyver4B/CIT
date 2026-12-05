@@ -30,7 +30,7 @@ type_from_size(long size, bool *error_table)
         image_type type;
     } candidates[] = {
         { IMAGE_D64 }, { IMAGE_D71 }, { IMAGE_D81 }, { IMAGE_D80 }, { IMAGE_D82 }, { IMAGE_D60 }, { IMAGE_D90 }, { IMAGE_D8280 }, { IMAGE_D67 },
-        { IMAGE_D61 }, { IMAGE_D62 }, { IMAGE_D68 }, { IMAGE_D68_1 }, { IMAGE_D68_2 }, { IMAGE_D68_3 }
+        { IMAGE_D61 }, { IMAGE_D62 }, { IMAGE_D70 }, { IMAGE_D70_1 }, { IMAGE_D70_2 }, { IMAGE_D70_3 }
     };
     for (unsigned int i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
         image_type t = candidates[i].type;

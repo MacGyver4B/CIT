@@ -62,7 +62,7 @@ cbm_byte(const cbm_img_t *image, unsigned long offset, bool write)
 }
 
 #define DIRENTRIESPERBLOCK     8
-#define MAXTRACKS              257  /* most tracks of any image, track 0 included (D68: 0-255) */
+#define MAXTRACKS              257  /* most tracks of any image, track 0 included (D70: 0-255) */
 #define MAXSECTORS             192  /* most sectors per track (D90: 6 heads x 32) */
 #define DIRTRACK_D41_D71       18
 #define MAXNUMFILES            296  /* files per call (D81 directory: 37 sectors x 8) */
@@ -125,10 +125,10 @@ typedef enum {
     IMAGE_D67,                  /* 2040/3040 (DOS 1) */
     IMAGE_D61,                  /* 8061 8" floppy (HD-DOS), 1 side */
     IMAGE_D62,                  /* 8062 8" floppy (HD-DOS), 2 sides */
-    IMAGE_D68,                  /* 8070 hard disk (HD-DOS), 4 surfaces */
-    IMAGE_D68_1,                /* 8070 disk images with 1-3 surfaces */
-    IMAGE_D68_2,
-    IMAGE_D68_3,
+    IMAGE_D70,                  /* 8070 hard disk (HD-DOS), 4 surfaces */
+    IMAGE_D70_1,                /* 8070 disk images with 1-3 surfaces */
+    IMAGE_D70_2,
+    IMAGE_D70_3,
     IMAGE_NUM_TYPES
 } image_type;
 

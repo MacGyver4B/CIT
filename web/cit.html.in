@@ -113,7 +113,7 @@
         <option value="8280">8280 (D82)</option>
         <option value="8061">8061 (D61)</option>
         <option value="8062">8062 (D62)</option>
-        <option value="8070">8070 (D68)</option>
+        <option value="8070">8070 (D70)</option>
         <option value="d9060">D9060 (D90)</option>
         <option value="d9090">D9090 (D90)</option>
       </select></label>
@@ -362,9 +362,9 @@ async function cit(args) {
 /* page                                                                  */
 const $ = id => document.getElementById(id);
 let selected = null;
-const IMAGE = /\.(d64|d67|d71|d81|d80|d82|d90|d60|d61|d62|d68)$/i;
+const IMAGE = /\.(d64|d67|d71|d81|d80|d82|d90|d60|d61|d62|d70|d68)$/i;
 const EXT = { "1541": ".d64", "4040": ".d64", "2040": ".d67", "1571": ".d71", "1581": ".d81", "8050": ".d80",
-              "8250": ".d82", "8280": ".d82", "8061": ".d61", "8062": ".d62", "8070": ".d68", "d9060": ".d90", "d9090": ".d90" };
+              "8250": ".d82", "8280": ".d82", "8061": ".d61", "8062": ".d62", "8070": ".d70", "d9060": ".d90", "d9090": ".d90" };
 
 function splitArgs(s) {
   const a = []; let cur = "", q = null, any = false;
@@ -1041,7 +1041,7 @@ FAT images are limited to 256 MB here.</li>
 
 <h2>New images and writing files</h2>
 <table>
-<tr><td><code class="ex">-n "my disk" -i "01 2a" new.d64</code></td><td>New empty image; the extension gives the format (d64 d67 d71 d81 d80 d82 d90 d61 d62 d68)</td></tr>
+<tr><td><code class="ex">-n "my disk" -i "01 2a" new.d64</code></td><td>New empty image; the extension gives the format (d64 d67 d71 d81 d80 d82 d90 d61 d62 d70)</td></tr>
 <tr><td><code class="ex">--image-type 4040 -n "4040 disk" new</code></td><td>The drive's model number decides: 2040, 3040, 2031, 4040, 1541, 1571, 1581, 8050, 8250, 1001, 8280, 8061, 8062, 8070, D9060, D9090; without extension the file gets that of the drive</td></tr>
 <tr><td><code class="ex">-w game.prg disk.d64</code></td><td>Write a file (name = file name, here "game.prg", type PRG)</td></tr>
 <tr><td><code class="ex">-f "hello world" -w game.prg disk.d64</code></td><td>… under another name; <code>#a0</code> etc. for any PETSCII byte</td></tr>

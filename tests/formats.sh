@@ -233,7 +233,7 @@ hd_test() {
 hd_test
 
 # 8280 (DOS 3.0, sectors 1-26 per side): the empty image byte identical to
-# VICE (c1541 d8280), blocks free as the DOS counts them (track 0 included,
+# VICE (c1541 d83, formerly d8280), blocks free as the DOS counts them (track 0 included,
 # directory track left out), files with --alloc dos in the same blocks as
 # VICE writes them (checked block by block; only buffer rests differ), REL
 # with a super side sector, round trip with every strategy
@@ -289,11 +289,11 @@ d67_test() {
 d67_test
 
 # HD-DOS (8061/8062 floppy, 8070 hard disk): empty images byte identical to
-# VICE (c1541 d61/d62/d68), blocks free, files with --alloc dos in the same
+# VICE (c1541 d61/d62/d70), blocks free, files with --alloc dos in the same
 # blocks as VICE writes them (checked block by block, the second directory
 # block included; only buffer rests differ), REL files, round trips.  A new
-# D68 has the system files ASTERISK and COPY (as VICE writes them since
-# 8zoll 72156a96b); the empty D68 differs from VICE only in the buffer rest
+# D70 has the system files ASTERISK and COPY (as VICE writes them since
+# 8zoll 72156a96b); the empty D70 differs from VICE only in the buffer rest
 # of the last block of COPY
 hddos_test() {
     rm -rf hdd && mkdir hdd && cd hdd || exit 2
@@ -304,7 +304,7 @@ hddos_test() {
     done
     head -c 200000 /dev/zero | tr '\000' 'Z' > big
     head -c 3000 /dev/urandom > a; head -c 100000 /dev/urandom > b; printf 'x,1\r\ny,2\r\n' > 'c[rs20].rel'
-    for m in "8061 d61 4007377244 3106 2760911374" "8062 d62 3554311673 6215 3660822590" "8070 d68 2287058782 32743 1352341919"; do
+    for m in "8061 d61 4007377244 3106 2760911374" "8062 d62 3554311673 6215 3660822590" "8070 d70 2287058782 32743 1352341919"; do
         set -- $m
         "$CIT" --image-type "$1" -n test -i ab e > /dev/null 2>&1
         if [ -f "e.$2" ] && [ "$(cksum < "e.$2" | cut -d' ' -f1)" = "$3" ]; then ok; else bad "$1: empty image differs from VICE"; fi
@@ -325,25 +325,25 @@ hddos_test() {
 }
 hddos_test
 
-# 8070 system files: a new D68 has ASTERISK and COPY in the first two
+# 8070 system files: a new D70 has ASTERISK and COPY in the first two
 # slots; --8070-system writes them back (deleted, other files in their
 # slots) without duplicates; a folder round trip keeps one of each; not for
 # other images
 hd8070_sys_test() {
     rm -rf hds && mkdir hds && cd hds || exit 2
     head -c 3000 /dev/urandom > a; head -c 900 /dev/urandom > b
-    "$CIT" --image-type 8070 -n t -i ab -f a -w a n.d68 > /dev/null 2>&1
+    "$CIT" --image-type 8070 -n t -i ab -f a -w a n.d70 > /dev/null 2>&1
     first2() { "$CIT" "$1" | sed -n '4,5p' | tr -s ' ' | cut -d' ' -f2 | tr '\n' ' '; }
-    if [ "$(first2 n.d68)" = '"asterisk" "copy" ' ]; then ok; else bad "8070: new D68 without system files"; fi
-    "$CIT" --delete asterisk --delete copy n.d68 > /dev/null 2>&1
-    "$CIT" -f b -w b -f c -w b n.d68 > /dev/null 2>&1
-    "$CIT" --8070-system n.d68 > /dev/null 2>&1
-    if [ "$(first2 n.d68)" = '"asterisk" "copy" ' ] && [ "$("$CIT" n.d68 | grep -c 'prg')" = 5 ]; then ok; else bad "8070: --8070-system"; fi
-    if "$CIT" -V n.d68 > /dev/null 2>&1; then ok; else bad "8070: --8070-system leaves an unclean image"; fi
-    "$CIT" --8070-system n.d68 > /dev/null 2>&1
-    if [ "$("$CIT" n.d68 | grep -c 'prg')" = 5 ]; then ok; else bad "8070: --8070-system twice"; fi
-    "$CIT" --convert n.d68 fo > /dev/null 2>&1 && "$CIT" -D 8070 --convert fo r.d68 > /dev/null 2>&1
-    if [ "$(first2 r.d68)" = '"asterisk" "copy" ' ] && [ "$("$CIT" r.d68 | grep -c 'prg')" = 5 ]; then ok; else bad "8070: folder round trip"; fi
+    if [ "$(first2 n.d70)" = '"asterisk" "copy" ' ]; then ok; else bad "8070: new D70 without system files"; fi
+    "$CIT" --delete asterisk --delete copy n.d70 > /dev/null 2>&1
+    "$CIT" -f b -w b -f c -w b n.d70 > /dev/null 2>&1
+    "$CIT" --8070-system n.d70 > /dev/null 2>&1
+    if [ "$(first2 n.d70)" = '"asterisk" "copy" ' ] && [ "$("$CIT" n.d70 | grep -c 'prg')" = 5 ]; then ok; else bad "8070: --8070-system"; fi
+    if "$CIT" -V n.d70 > /dev/null 2>&1; then ok; else bad "8070: --8070-system leaves an unclean image"; fi
+    "$CIT" --8070-system n.d70 > /dev/null 2>&1
+    if [ "$("$CIT" n.d70 | grep -c 'prg')" = 5 ]; then ok; else bad "8070: --8070-system twice"; fi
+    "$CIT" --convert n.d70 fo > /dev/null 2>&1 && "$CIT" -D 8070 --convert fo r.d70 > /dev/null 2>&1
+    if [ "$(first2 r.d70)" = '"asterisk" "copy" ' ] && [ "$("$CIT" r.d70 | grep -c 'prg')" = 5 ]; then ok; else bad "8070: folder round trip"; fi
     "$CIT" --image-type 8062 -n t -i ab e.d62 > /dev/null 2>&1
     if ! "$CIT" --8070-system e.d62 > /dev/null 2>&1 && ! "$CIT" e.d62 | grep -q asterisk; then ok; else bad "8070: --8070-system on a D62"; fi
     cd .. && rm -rf hds

@@ -13,7 +13,7 @@ Commodore disk images (D64, D71, D81, D80, D82, D90)
 
 == Synopsis
 
-*cit* [_options_] _image_.[_d64|d67|d71|d81|d80|d82|d90|d61|d62|d68_]
+*cit* [_options_] _image_.[_d64|d67|d71|d81|d80|d82|d90|d61|d62|d70_]
 
 *cit* *--sums* _file_...
 
@@ -58,11 +58,11 @@ a version for the browser: https://macgyver4b.github.io/CIT/
 2031, 4040   D64 without Transwarp, 35 tracks (also d40)
 1541         D64 (also d41, d64; default for .d64)
 1571 D71, 1581 D81, 8050 D80, 8250 and 1001 D82
-8280         D82 of the 8280 (DOS 3.0, 2 x 26 sectors)
+8280         D82 of the 8280 (also d83; DOS 3.0, 2 x 26 sectors)
 8061, 8062   D61, D62 (HD-DOS 8" floppy)
-8070         D68 (HD-DOS hard disk, 4 surfaces)
+8070         D70 (also d70; HD-DOS hard disk, 4 surfaces; .d68 is still read)
 D9060, D9090 D90 (also d60, d90)
-.d90 (D9060/D9090), .d82 (8250/8280) and .d68 (1-4
+.d90 (D9060/D9090), .d82 (8250/8280) and .d70 (1-4
 surfaces) stand for more than one: an existing image
 tells by its size.
 ....
@@ -102,7 +102,7 @@ images, GEOS files, used blocks of no file, error tables.
   Repair like a VALIDATE of the drive: bad links, loops and cross-linked chains are cut (0/$FF), unclosed files closed if complete (else deleted), REL files rebuilt from their good chain (both broken: data USR, side sectors DEL), then the BAM made anew (also entries at 0/0, separators on D80/D82, header bytes). The same rules as V of NODISKEMU-pico.
 
 *--8070-system*::
-  Write the system files of the 8070 into the first two directory slots of an existing D68: ASTERISK, a loader for LOAD"*",8 that starts 0:PROGRAM, and COPY, the overlay the COPY command of HD-DOS X.03 loads from the second entry (closed PRG, load address $3800). Missing files are written, then both entries are swapped into place. A new D68 always gets them.
+  Write the system files of the 8070 into the first two directory slots of an existing D70: ASTERISK, a loader for LOAD"*",8 that starts 0:PROGRAM, and COPY, the overlay the COPY command of HD-DOS X.03 loads from the second entry (closed PRG, load address $3800). Missing files are written, then both entries are swapped into place. A new D68 always gets them.
 
 *--forensic*::
   --repair, and chains of blocks allocated in the BAM but used by no file are kept as DEL entries lost.1, lost.2 ...

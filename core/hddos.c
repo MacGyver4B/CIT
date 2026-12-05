@@ -46,7 +46,7 @@
 static bool
 hard_disk(image_type type)
 {
-    return type == IMAGE_D68 || type == IMAGE_D68_1 || type == IMAGE_D68_2 || type == IMAGE_D68_3;
+    return type == IMAGE_D70 || type == IMAGE_D70_1 || type == IMAGE_D70_2 || type == IMAGE_D70_3;
 }
 
 /* bytes of bitmap per cylinder and surface: 64 bits floppy, 32 hard disk */

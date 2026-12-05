@@ -3,7 +3,7 @@
 CIT (program name `cit`) creates, looks into, converts and repairs
 Commodore disk images: D67 (2040/3040), D64 (1541, 2031/4040), D71 (1571),
 D81 (1581), D80 (8050), D82 (8250/SFD-1001 and 8280), the HD-DOS images
-D61/D62 (8061/8062) and D68 (8070) and the hard disks D9060/D9090 (D90).
+D61/D62 (8061/8062) and D70 (8070, formerly D68) and the hard disks D9060/D9090 (D90).
 The aim is one tool for all Dxx images, with the PET/CBM drives first.
 
 * **In the browser**, without installing anything:
@@ -53,7 +53,7 @@ formats and functions: see "Planned".
 | D82 (8280) | 8280 | 77 x 2 sides | 38/10 | DOS 3.0, see below |
 | D61 | 8061 | 77 | 0/(BAM+1) | HD-DOS 8" floppy, one side, see below |
 | D62 | 8062 | 77 x 2 sides | 0/(BAM+1) | HD-DOS 8" floppy, two sides |
-| D68 | 8070 | 256 x 1-4 surfaces | 0/(BAM+1) | HD-DOS hard disk |
+| D70 | 8070 | 256 x 1-4 surfaces | 0/(BAM+1) | HD-DOS hard disk |
 | D90 (D9060) | D9060 | 153 x 4 heads | 76/10 | hard disk, DOS 3.0, see below |
 | D90 (D9090) | D9090 | 153 x 6 heads | 76/10 | hard disk, DOS 3.0, see below |
 
@@ -62,10 +62,16 @@ with the model number of the drive (case does not matter; the earlier
 names `d40 d41 d64 d71 d81 d80 d82 d60 d90` still work). A new file name
 without extension gets the one of the drive: `cit --image-type 8280 -n
 disk new` makes `new.d82`. Some extensions stand for more than one format,
-as in VICE: `.d90` (D9060/D9090), `.d82` (8250/8280) and `.d68` (1-4
+as in VICE: `.d90` (D9060/D9090), `.d82` (8250/8280) and `.d70` (1-4
 surfaces); an existing image tells by its size, a new one is a D9090, an
 8250 or a 4 surface 8070 disk unless `--image-type` says otherwise. Empty
 images of every format are byte identical to images formatted by VICE.
+
+Naming as in VICE (5.12.2026): the image type is the file name extension; a
+variant within an extension is chosen with an identifier when an image is
+created and recognised by its size when it is read: `d83` = 8280 in a
+`.d82`, `d60` = D9060 in a `.d90`. The 8070 image is now `.d70` (`d70`);
+`.d68` and `.d60` files are still read.
 
 **Disk id:** the 5 byte id field is "id A0 dos-version". The C64 D64
 (D41) keeps the free 5 character id of cc1541. For all other formats
@@ -114,7 +120,7 @@ the id. The allocation is that of DOS 2 with 2 instead of 3 passes over
 the disk. DOS 1 has no REL files: writing one is refused. Checked with an
 image the 2040 DOS wrote in VICE.
 
-### HD-DOS: D61/D62 (8061/8062) and D68 (8070) ###
+### HD-DOS: D61/D62 (8061/8062) and D70 (8070) ###
 
 HD-DOS of the 8061/8062 8" floppy (DOS 901488) and the 8070 hard disk
 (X.03), in `hddos.c`:
@@ -132,13 +138,13 @@ HD-DOS of the 8061/8062 8" floppy (DOS 901488) and the 8070 hard disk
   volume label, bad sector list, BAM blocks and the first directory block
   one after the other on track 0; the DOS finds everything through the
   volume label
-* a new D68 gets the system files ASTERISK and COPY in the first two
+* a new D70 gets the system files ASTERISK and COPY in the first two
   directory slots, as VICE's c1541 formats it: the COPY command of the 8070
   is an overlay the DOS loads from the second entry (closed PRG, load
   address $3800, else 62 FILE NOT FOUND), and VALIDATE compresses the
   directory, so the first entry must be a real file too. ASTERISK is a
   loader for `LOAD"*",8` that starts `0:PROGRAM` (BASIC 2 and 4).
-  `--8070-system` puts both back into an existing D68
+  `--8070-system` puts both back into an existing D70
 * allocation as HDALLOC: the first block of a file, and every new
   directory block, from 0/1 on, then the first free block of the disk;
   the next block 10 sectors ahead on the same surface, then that
@@ -763,6 +769,10 @@ https://bitbucket.org/PTV_Claus/cc1541/src/master/
 ## Version history ##
 
 v0.3 (in progress)
+
+* Image names as in VICE (5.12.2026): the 8070 image is .d70 (formerly
+  .d68, still read), --image-type d70; identifiers d83 (8280 in a .d82) and
+  d60 (D9060 in a .d90) for new images.
 
 * -X/-XA name files with {$xx} escapes (as NODISKEMU-pico) instead of
   #xx, shifted letters as A-Z; --convert and -w read {$xx} back.

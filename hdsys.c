@@ -1,5 +1,5 @@
 /*
- * The system files of the 8070 hard disk (D68).
+ * The system files of the 8070 hard disk (D70, formerly D68).
  *
  * HD-DOS X.03 has no COPY in ROM: COPY loads an overlay to $3800 (source
  * LDCOPY) from the second entry of the first directory block of drive 0,
@@ -7,7 +7,7 @@
  * otherwise COPY fails with 62 FILE NOT FOUND.  VALIDATE compresses the
  * directory (COMPRESS-DIR), so the first entry must be a real file too, or
  * the overlay moves up.  The original formatter wrote both entries; it is
- * lost, so CIT (like VICE's c1541) writes them into every new D68:
+ * lost, so CIT (like VICE's c1541) writes them into every new D70:
  *
  * 1. ASTERISK - a loader for LOAD"*",8 (BASIC 2 and 4).  It puts
  *    LOAD"0:PROGRAM",<device> and RUN on the screen and two RETURNs into
@@ -19,7 +19,7 @@
  * 2. COPY - the overlay, object code COPYOBJECT of HD DOS X.03
  *    (Rob West & Russ Rustad, 1/20/81).
  *
- * --8070-system puts them into an existing D68: missing files are written,
+ * --8070-system puts them into an existing D70: missing files are written,
  * then both entries are swapped into the first two slots.
  */
 
@@ -110,7 +110,7 @@ static const struct {
 bool
 hd8070(image_type type)
 {
-    return type == IMAGE_D68 || type == IMAGE_D68_1 || type == IMAGE_D68_2 || type == IMAGE_D68_3;
+    return type == IMAGE_D70 || type == IMAGE_D70_1 || type == IMAGE_D70_2 || type == IMAGE_D70_3;
 }
 
 static void
