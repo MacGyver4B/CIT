@@ -235,7 +235,7 @@ static const struct {
 } type_names[] = {
     { "2040", IMAGE_D67, false }, { "3040", IMAGE_D67, false }, { "d67", IMAGE_D67, false },
     { "2031", IMAGE_D64, true }, { "4040", IMAGE_D64, true },
-    { "1540", IMAGE_D64, false }, { "1541", IMAGE_D64, false }, { "1570", IMAGE_D71, false },
+    { "1540", IMAGE_D64, false }, { "1541", IMAGE_D64, false }, { "1570", IMAGE_D64, false },
     { "1571", IMAGE_D71, false }, { "1581", IMAGE_D81, false }, { "8050", IMAGE_D80, false },
     { "8250", IMAGE_D82, false }, { "1001", IMAGE_D82, false }, { "sfd1001", IMAGE_D82, false },
     { "8280", IMAGE_D8280, false }, { "8061", IMAGE_D61, false }, { "8062", IMAGE_D62, false },

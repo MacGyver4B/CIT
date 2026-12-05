@@ -772,7 +772,8 @@ v0.3 (in progress)
 
 * Image names as in VICE (5.12.2026): the 8070 image is .d70 (formerly
   .d68, still read), --image-type d70; identifiers d83 (8280 in a .d82) and
-  d60 (D9060 in a .d90) for new images.
+  d60 (D9060 in a .d90) for new images; --image-type 1570 gives a D64
+  (the 1570 is single sided, as in VICE).
 
 * -X/-XA name files with {$xx} escapes (as NODISKEMU-pico) instead of
   #xx, shifted letters as A-Z; --convert and -w read {$xx} back.
