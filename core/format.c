@@ -283,9 +283,11 @@ image_type_by_ext(const char *path)
         image_type type;
     } exts[] = {
         { ".d64", IMAGE_D64 }, { ".d71", IMAGE_D71 }, { ".d81", IMAGE_D81 }, { ".d80", IMAGE_D80 },
-        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d60", IMAGE_D60 } /* earlier, still read */, { ".d67", IMAGE_D67 },
+        { ".d82", IMAGE_D82 }, { ".d90", IMAGE_D90 }, { ".d67", IMAGE_D67 },
         { ".d61", IMAGE_D61 }, { ".d62", IMAGE_D62 }, { ".d70", IMAGE_D70 },
-        { ".d68", IMAGE_D70 },     /* earlier name of .d70, still read */
+        /* LEGACY (names before 5.12.2026), only read, never written: see
+           image_ext_legacy() */
+        { ".d60", IMAGE_D60 }, { ".d68", IMAGE_D70 },
     };
     for (size_t i = 0; i < sizeof exts / sizeof exts[0]; i++) {
         if (cbm_strcasecmp(ext, exts[i].ext) == 0) {
@@ -293,6 +295,25 @@ image_type_by_ext(const char *path)
         }
     }
     return -1;
+}
+
+/* LEGACY extensions: the current extension for an old one, NULL if the
+   extension is current. .d60 (D9060) is .d90 now (d60 is only the
+   identifier when an image is created), .d68 (8070) is .d70. */
+const char *
+image_ext_legacy(const char *path)
+{
+    size_t l = strlen(path);
+    if (l < 4) {
+        return NULL;
+    }
+    if (cbm_strcasecmp(path + l - 4, ".d60") == 0) {
+        return ".d90";
+    }
+    if (cbm_strcasecmp(path + l - 4, ".d68") == 0) {
+        return ".d70";
+    }
+    return NULL;
 }
 
 bool

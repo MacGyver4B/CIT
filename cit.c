@@ -2533,6 +2533,10 @@ main(int argc, char* argv[])
     } else if (strlen(imagepath) >= 4) {
         const char *ext = imagepath + strlen(imagepath) - 4;
         int t = image_type_by_ext(imagepath);
+        const char *now = image_ext_legacy(imagepath);
+        if (now != NULL) {
+            fprintf(stderr, "Note: %s is the old name, the image type is %s now\n", ext, now);
+        }
         if (t == IMAGE_D64) {
             t = -1;     /* the default, -4/-5 may have changed it */
         }
